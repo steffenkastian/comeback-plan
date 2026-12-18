@@ -129,7 +129,7 @@ V.einkauf = () => {
   const basis = groups.basis ? `<details class="vorrat"><summary>Vorrat prüfen (${groups.basis.length}): Öl, Gewürze und Saucen hast du meist schon</summary>${groups.basis.map(([n, q]) => item(n, n, qtyTxt(n, q), '')).join('')}</details>` : '';
   return `<section class="band"><div class="wrap stack" style="gap:14px">${subnav('einkauf')}
     <h1>Einkaufsliste</h1>
-    <div class="row">${weekNav(wk)}<span class="sp"></span><button class="btn white" data-act="shop-copy" data-wk="${wk}">${ic('copy')} Liste kopieren</button></div>
+    <div class="row">${weekNav(wk)}<span class="sp"></span><button class="btn white" data-act="shop-copy" data-wk="${wk}">${S.standalone ? `${ic('send')} Liste teilen` : `${ic('copy')} Liste kopieren`}</button></div>
     <div class="row nw"><div class="bar" style="flex:1;height:14px"><i style="width:${total ? (got / total) * 100 : 0}%"></i></div><b class="num" style="font-size:26px">${got}/${total}</b></div>
     <p class="mut">Alles für deinen Wochenplan, für ${c.persons} ${c.persons > 1 ? 'Personen' : 'Person'} zusammengerechnet und aufgerundet. Komplett abgehakt gibt's 50 XP.</p>
   </div></section>

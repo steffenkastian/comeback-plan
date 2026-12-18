@@ -106,7 +106,7 @@ img,svg{max-width:100%}
 
 /* Formulare */
 label.f,div.f{display:flex;flex-direction:column;gap:7px;font-weight:600;font-size:14.5px}
-input[type=text],input[type=number],input[type=search],input:not([type]),select,textarea{font-size:16px;min-height:46px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);width:100%;font-weight:500}
+input[type=text],input[type=number],input[type=search],input[type=time],input:not([type]),select,textarea{font-size:16px;min-height:46px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);width:100%;font-weight:500}
 input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 textarea{min-height:90px;resize:vertical}
 input[type=range]{width:100%;accent-color:var(--hot);min-height:32px}
@@ -254,6 +254,12 @@ details.vorrat summary{min-height:48px;display:flex;align-items:center;font-weig
 .lb .r{display:grid;grid-template-columns:24px 40px minmax(0,1fr) auto;align-items:center;gap:12px}
 .lb .r .bar{margin-top:6px;height:6px}
 .lb .pos{font:700 16px var(--f);text-align:center;color:var(--mut)}
+.fired{display:flex;align-items:center;gap:8px;margin:0;background:rgba(255,255,255,.1);border-radius:14px;padding:10px 14px;font-weight:650}
+.fired .i{color:#ff9a85}
+.weekcard{width:100%;max-width:400px;margin:0 auto;border-radius:18px;display:block;box-shadow:0 18px 50px rgba(10,12,30,.25)}
+.kicker{display:block;font-weight:800;letter-spacing:-.005em;color:var(--hot)}
+.hotcard .kicker,.band .kicker{color:#ff9a85}
+.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 
 /* Ich */
 .badges{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(148px,1fr))}

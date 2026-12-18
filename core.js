@@ -51,7 +51,13 @@ const IC = {
   list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
-  candy: 'M8.5 8.5a5 5 0 1 0 7 7 5 5 0 0 0-7-7zM8.5 8.5L4 7 3 3l4 1zM15.5 15.5L20 17l1 4-4-1z'
+  candy: 'M8.5 8.5a5 5 0 1 0 7 7 5 5 0 0 0-7-7zM8.5 8.5L4 7 3 3l4 1zM15.5 15.5L20 17l1 4-4-1z',
+  send: 'M21 3L3 10.5l7 2.5 2.5 7zM10 13L21 3',
+  calendar: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01'
 };
 const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n] || ''}"/></svg>`;
 const closeBtn = (act = 'close') => `<button class="ib" data-act="${act}" aria-label="Schließen">${ic('x')}</button>`;
@@ -170,6 +176,8 @@ function editDay(ds, fn) {
   put(id, m);
 }
 const addTrig = (e, t) => { if (t) { e.tr = { ...(e.tr || {}) }; e.tr[t] = (e.tr[t] || 0) + 1; } };
+// Uhrzeit von Heißhunger und Süßem merken, um die persönliche Heißhunger-Zeit zu finden
+const addHour = e => { const h = new Date().getHours(); e.h = { ...(e.h || {}) }; e.h[h] = (e.h[h] || 0) + 1; };
 
 // Süß-Budget: startet bei sweetStart/Tag, sinkt wöchentlich um 15 % bis sweetTarget
 function budgetFor(wk) {
@@ -221,8 +229,8 @@ let memo = null;
 function stats() {
   if (memo) return memo;
   const c = cfg(), now = new Date(), tk = ymd(now), wkNow = weekKey(now);
-  const st = { xp: 0, wo: 0, prs: 0, maxVol: 0, early: false, late: false, sfDays: 0, sfRun: 0, sfRunNow: 0, budgetWeeks: 0, craveWon: 0, shopDone: 0, mealsDone: 0, weighed: false, lost: 0, kudosGiven: 0, goalWeeks: 0, bestStreak: 0, streak: 0, weeks: {}, recent: [], wos: [], weights: [], best: {}, hist: {}, woDays: {}, trig: {}, days: {} };
-  const W = k => st.weeks[k] || (st.weeks[k] = { wo: 0, vol: 0, xp: 0, sf: 0, sw: 0, logged: 0, sets: {} });
+  const st = { xp: 0, wo: 0, prs: 0, maxVol: 0, early: false, late: false, sfDays: 0, sfRun: 0, sfRunNow: 0, budgetWeeks: 0, craveWon: 0, shopDone: 0, mealsDone: 0, weighed: false, lost: 0, kudosGiven: 0, goalWeeks: 0, bestStreak: 0, streak: 0, weeks: {}, recent: [], wos: [], weights: [], best: {}, hist: {}, woDays: {}, trig: {}, hours: {}, days: {} };
+  const W = k => st.weeks[k] || (st.weeks[k] = { wo: 0, vol: 0, xp: 0, sf: 0, sw: 0, logged: 0, crave: 0, sets: {} });
 
   for (const [id, d] of Object.entries(S.docs)) if (id.startsWith('wo-') && d && d.d && Array.isArray(d.ex)) st.wos.push(d);
   st.wos.sort((a, b) => a.t0 - b.t0);
@@ -249,8 +257,9 @@ function stats() {
     st.days[ds] = e;
     const x = W(weekKey(parseYmd(ds)));
     if (e.s != null) { x.sw += e.s; x.logged++; }
-    const cw = e.c || 0; st.craveWon += cw; st.xp += 25 * cw; x.xp += 25 * cw;
+    const cw = e.c || 0; st.craveWon += cw; x.crave += cw; st.xp += 25 * cw; x.xp += 25 * cw;
     for (const [t, n] of Object.entries(e.tr || {})) st.trig[t] = (st.trig[t] || 0) + n;
+    for (const [h, n] of Object.entries(e.h || {})) if (+h >= 0 && +h < 24) st.hours[+h] = (st.hours[+h] || 0) + (+n || 0);
     if (e.w) { st.weights.push([ds, e.w]); st.weighed = true; }
     if (ds >= tk) continue;
     if (e.s === 0) {
@@ -283,7 +292,7 @@ function stats() {
     st.curW = st.weights[st.weights.length - 1][1];
     st.lost = st.startW - st.curW;
   }
-  st.kudosGiven = Object.keys(S.kudos[S.me]?.to || {}).length;
+  st.kudosGiven = Object.keys(S.kudos[S.me]?.to || {}).length + Object.keys(S.docs.crew?.fl || {}).length;
   st.level = levelOf(st.xp);
   st.badges = D.badges.filter(b => { try { return !!b.test(st); } catch (e) { return false; } }).map(b => b.id);
   st.recent.sort((a, b) => b.t - a.t);

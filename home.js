@@ -35,11 +35,13 @@ V.heute = () => {
   <section class="sec"><div class="wrap grid" style="align-items:start">
     ${c.onboarded ? '' : onboardCard()}
     ${checkinCard()}
+    ${craveTimeCard()}
     ${sweetsCard(budget, used)}
     ${todayMealsCard()}
     ${weekCard()}
     ${c.why ? `<div class="card"><h3>Mein Warum</h3><p class="why">${esc(c.why)}</p></div>` : ''}
     ${crewTeaser()}
+    ${crewNudge()}
   </div></section>`;
 };
 
@@ -48,12 +50,15 @@ function trainCta() {
   const c = cfg(), p = curProg(), di = nextDayIdx(p), day = p.days[di] || p.days[0], now = new Date();
   const planned = c.days.includes(dow(now)), done = stats().woDays[ymd(now)];
   const txt = done ? 'Heute schon trainiert. Stark!' : planned ? `Heute ist Trainingstag: <b>${esc(day.n)}</b>` : `Nächstes Training: <b>${esc(day.n)}</b>`;
-  return `<p>${txt}</p><div class="row"><button class="btn ${planned && !done ? 'hot' : 'white'} big" data-act="wo-start" data-d="${di}">${ic('play')} Training starten</button><a class="btn ghost" href="#training">Trainingsplan</a></div>`;
+  const hp = p.id === 'home' ? null : progs().find(x => x.id === 'home');
+  const home = hp && !done ? `<p class="small mut">Kein Studio heute? <button class="linkbtn" data-act="wo-start" data-p="home" data-d="${nextDayIdx(hp)}">20 Minuten zuhause</button> zählen auch.</p>` : '';
+  return `<p>${txt}</p><div class="row"><button class="btn ${planned && !done ? 'hot' : 'white'} big" data-act="wo-start" data-d="${di}">${ic('play')} Training starten</button><a class="btn ghost" href="#training">Trainingsplan</a></div>${home}`;
 }
 
 function onboardCard() {
   const o = S.ob;
   return `<div class="card hotcard" style="grid-column:1/-1">
+   <b class="kicker">${CLAIM}</b>
    <h2>In 30 Sekunden startklar</h2>
    <p>Vier kurze Fragen, dann passt sich alles an dich an. Ändern kannst du alles später unter „Ich“.</p>
    <div class="grid3">
@@ -119,6 +124,7 @@ function sosSheet() {
    <p class="mut" style="text-align:center">Heißhunger kommt in Wellen und flaut oft wieder ab. Überbrück die nächsten 10 Minuten:</p>
    <div class="stack">${(S.sosIdeas || []).map((t, i) => `<label class="check"><input type="checkbox" id="sosI${i}"> ${esc(t)}</label>`).join('')}</div>
    ${r ? `<div class="note">Dein geplanter Snack heute: <b>${esc(r.n)}</b></div>` : ''}
+   ${S.sosAlt && RX[S.sosAlt] && S.sosAlt !== r?.id ? `<div class="note row nw"><span style="flex:1">Lust auf Süßes? Probier: <b>${esc(RX[S.sosAlt].n)}</b> · ca. ${RX[S.sosAlt].k} kcal</span><button class="btn ghost" data-act="rx" data-id="${S.sosAlt}">Rezept</button></div>` : ''}
    <div class="stack"><b>Was ist gerade los?</b><div class="chips">${D.triggers.map(t => `<button class="chip" data-act="sos-tr" data-t="${esc(t)}" aria-pressed="${S.sosTr === t}">${esc(t)}</button>`).join('')}</div></div>
    <button class="btn blue big wide" data-act="sos-won">${ic('shield')} Geschafft – Heißhunger überstanden</button>
    <button class="btn ghost wide" data-act="sos-gave">Ich gönn mir bewusst eine Portion</button>`;
@@ -157,6 +163,7 @@ const CH = [
 const LB = [['wo', 'Trainings'], ['vol', 'Volumen'], ['sf', 'Süßfrei'], ['xpw', 'XP'], ['streak', 'Serie']];
 
 V.crew = () => {
+  if (S.mode !== 'db' && linkCrew()) return crewLocalView();
   if (S.mode !== 'db') {
     const wos = stats().wos.slice(-6).reverse();
     return `<section class="band"><div class="wrap stack"><h1>Crew</h1><p class="mut">Zusammen trainieren und sich gegenseitig anfeuern.</p></div></section>
@@ -181,6 +188,7 @@ V.crew = () => {
   <section class="sec"><div class="wrap grid" style="align-items:start">
     <div class="card"><h3>Rangliste dieser Woche</h3><div class="chips">${LB.map(([k, l]) => `<button class="chip" data-act="lb" data-k="${k}" aria-pressed="${S.lb === k}">${l}</button>`).join('')}</div><div class="lb">${lbRows(wk)}</div></div>
     <div class="card"><h3>Feed</h3>${feed.length ? `<div class="feed">${feed.map(postHtml).join('')}</div>` : '<p class="mut">Noch nichts los. Das erste Training im Feed könnte deins sein.</p>'}</div>
+    <div class="card"><h3>Deine Woche als Bild</h3><p class="mut">Trainings, süßfreie Tage und Serie auf einer Karte – für die Instagram-Story oder eure Gruppe.</p><div><button class="btn hot" data-act="crew-card">${ic('image')} Bild erstellen</button></div></div>
     ${inviteCard(c)}
   </div></section>`;
 };
@@ -278,7 +286,8 @@ function sweetStatsCard(c, st) {
    <div class="vbars">${vals.map(([k, v, b]) => { const d = parseYmd(k); return `<div class="${v > b ? 'over' : 'ok'}"><b>${v}/${b}</b><i style="height:calc((100% - 44px) * ${(v / max).toFixed(3)})"></i><span>${d.getDate()}.${d.getMonth() + 1}.</span></div>`; }).join('')}</div>
    <p class="mut small">Gegessen / Budget. Grün = im Budget, rot = drüber. Das Budget sinkt jede Woche um etwa 15 %, bis ${fmt(c.sweetTarget)} pro Tag.</p>
    <h3>Deine Heißhunger-Auslöser</h3>
-   ${tr.length ? `<div class="bars">${tr.map(([t, n]) => `<div class="brow"><span>${esc(t)}</span><div class="bar hot"><i style="width:${(n / tmax) * 100}%"></i></div><span class="v">${n}×</span></div>`).join('')}</div><p class="mut small">Wer seine Auslöser kennt, kann vorplanen – zum Beispiel den Snack fürs Abend-TV schon bereitstellen.</p>` : '<p class="mut">Wenn du die Heißhunger-Hilfe nutzt, siehst du hier, was dich am häufigsten triggert.</p>'}</div>`;
+   ${tr.length ? `<div class="bars">${tr.map(([t, n]) => `<div class="brow"><span>${esc(t)}</span><div class="bar hot"><i style="width:${(n / tmax) * 100}%"></i></div><span class="v">${n}×</span></div>`).join('')}</div><p class="mut small">Wer seine Auslöser kennt, kann vorplanen – zum Beispiel den Snack fürs Abend-TV schon bereitstellen.</p>` : '<p class="mut">Wenn du die Heißhunger-Hilfe nutzt, siehst du hier, was dich am häufigsten triggert.</p>'}
+   ${craveHoursHtml(st)}</div>`;
 }
 function heatCard(st) {
   const tk = ymd(new Date()), start = addDays(mondayOf(new Date()), -77);
@@ -309,5 +318,5 @@ function settingsCard(c) {
     <label class="f">Mein Warum<textarea id="set-why" data-set="why" maxlength="200" placeholder="z. B. Ich will mich wieder so stark fühlen wie früher.">${esc(c.why)}</textarea></label>
    </div>
   </div>
-  <div class="row"><button class="btn ghost" data-act="export">${ic('copy')} Daten sichern (als Text kopieren)</button><button class="btn ghost" data-act="import">Daten importieren</button><span class="mut small">${S.mode === 'db' ? 'Gespeichert in deinem Claude-Konto, privat.' : S.mode === 'local' ? 'Gespeichert nur auf diesem Gerät – sichere deine Daten ab und zu.' : 'Lädt …'}</span></div></div>`;
+  <div class="row"><button class="btn ghost" data-act="export">${ic('copy')} Daten sichern (als Text kopieren)</button><button class="btn ghost" data-act="import">Daten importieren</button>${S.standalone ? `<button class="btn ghost" data-act="remind">${ic('bell')} Erinnerungen</button>` : ''}<button class="btn ghost" data-act="privacy">${ic('info')} Datenschutz & Hinweise</button><span class="mut small">${S.mode === 'db' ? 'Gespeichert in deinem Claude-Konto, privat.' : S.mode === 'local' ? 'Gespeichert nur auf diesem Gerät – sichere deine Daten ab und zu.' : 'Lädt …'}</span></div></div>`;
 }

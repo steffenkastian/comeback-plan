@@ -75,11 +75,14 @@ async function copyText(txt) {
 const ACT = {
   go: d => go(d.v),
   close: () => closeSheet(),
-  sos: () => { S.sosIdeas = pickN(D.sos, 3); S.sosTr = null; S.sosEnd = Date.now() + 600000; openSheet(sosSheet); },
+  sos: () => {
+    const c = cfg(), alts = D.recipes.filter(r => r.s === 's' && r.tags.includes('suess') && !c.no.includes(r.id) && dietOk(r, c.diet));
+    S.sosIdeas = pickN(D.sos, 3); S.sosAlt = alts.length ? pickN(alts, 1)[0].id : null; S.sosTr = null; S.sosEnd = Date.now() + 600000; openSheet(sosSheet);
+  },
   'sos-tr': (d, b) => { S.sosTr = S.sosTr === d.t ? null : d.t; b.parentElement.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.t === S.sosTr))); },
-  'sos-won': () => { const t = S.sosTr; closeSheet(); editDay(ymd(new Date()), e => { e.c = (e.c || 0) + 1; addTrig(e, t); }); toast('Stark! Heißhunger überstanden. +25 XP'); confetti(); },
-  'sos-gave': () => { const t = S.sosTr; closeSheet(); editDay(ymd(new Date()), e => { e.s = (e.s || 0) + 1; e.g = (e.g || 0) + 1; addTrig(e, t); }); toast('Okay – genieß sie bewusst, langsam und ohne Handy. Danach geht es normal weiter.'); },
-  'day-adj': d => editDay(d.d, e => { e.s = Math.max(0, (e.s || 0) + +d.n); }),
+  'sos-won': () => { const t = S.sosTr; closeSheet(); editDay(ymd(new Date()), e => { e.c = (e.c || 0) + 1; addTrig(e, t); addHour(e); }); toast('Stark! Heißhunger überstanden. +25 XP'); confetti(); },
+  'sos-gave': () => { const t = S.sosTr; closeSheet(); editDay(ymd(new Date()), e => { e.s = (e.s || 0) + 1; e.g = (e.g || 0) + 1; addTrig(e, t); addHour(e); }); toast('Okay – genieß sie bewusst, langsam und ohne Handy. Danach geht es normal weiter.'); },
+  'day-adj': d => editDay(d.d, e => { e.s = Math.max(0, (e.s || 0) + +d.n); if (+d.n > 0 && d.d === ymd(new Date())) addHour(e); }),
   'day-edit': d => openSheet(() => daySheet(d.d)),
   'day-zero': d => { editDay(d.d, e => { e.s = 0; e.k = 1; }); toast('Süßfreier Tag eingetragen. +30 XP'); },
   ci: d => { editDay(ymd(addDays(new Date(), -1)), e => { e.s = d.n === '0' ? 0 : e.s || 0; e.k = 1; }); if (d.n === '0') toast('Süßfreier Tag! +30 XP'); },
@@ -116,9 +119,9 @@ const ACT = {
       }
     });
   },
-  'shop-copy': d => copyText(shopCopyText(d.wk)),
+  'shop-copy': d => shareOrCopy(shopCopyText(d.wk)),
   'extra-del': d => editWeek(d.wk, w => { w.extra = (w.extra || []).filter(x => x.id !== d.id); if (w.checked) { w.checked = { ...w.checked }; delete w.checked['x:' + d.id]; } }),
-  'wo-start': d => startWorkout(d.d === '' || d.d == null ? null : +d.d),
+  'wo-start': d => startWorkout(d.d === '' || d.d == null ? null : +d.d, d.p),
   'wo-finish': () => finishWorkout(),
   'wo-menu': () => { S.confirmDiscard = false; openSheet(woMenu); },
   'wo-discard': () => { S.confirmDiscard = true; renderSheet(); },
@@ -164,7 +167,7 @@ const ACT = {
     if (!guard()) return;
     let o = null;
     try { o = JSON.parse($('#impArea').value); } catch (e) { o = null; }
-    const ok = o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([k, v]) => /^(settings$|w-|m-|wo-|p-|x-)/.test(k) && v && typeof v === 'object' && !Array.isArray(v)) : [];
+    const ok = o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([k, v]) => /^(settings$|crew$|w-|m-|wo-|p-|x-)/.test(k) && v && typeof v === 'object' && !Array.isArray(v)) : [];
     if (!ok.length) { toast('Darin habe ich keine gesicherten Daten gefunden.'); return; }
     ok.forEach(([k, v], i) => { const d = { ...v, u: Date.now() }; S.docs[k] = d; queue('p:' + k, d, 300 + i * 120); });
     closeSheet(); changed(); toast(`${ok.length} Einträge importiert.`);
@@ -173,7 +176,32 @@ const ACT = {
   fire: d => fire(d.m, d.i),
   'day-toggle': d => { const c = cfg(), i = +d.d; setCfg({ days: c.days.includes(i) ? c.days.filter(x => x !== i) : [...c.days, i].sort((a, b) => a - b) }); },
   'sweet-reset': () => { setCfg({ sweetFrom: weekKey(new Date()) }); toast('Budget-Plan startet ab dieser Woche neu.'); },
-  export: () => copyText(JSON.stringify(S.docs, null, 1))
+  export: () => copyText(JSON.stringify(S.docs, null, 1)),
+  // Crew per Link, Wochenkarte, Erinnerungen, Datenschutz
+  'crew-share': () => shareCrew(),
+  'crew-fire': d => { toggleFire(d.id); },
+  'crew-start': () => { closeSheet(); go('heute'); scrollTo(0, 0); },
+  'crew-paste': () => openSheet(pasteSheet),
+  'crew-friend': d => { S.confirmDel = null; openSheet(() => friendSheet(d.id)); },
+  'crew-del': d => { S.confirmDel = 'crew:' + d.id; renderSheet(); },
+  'crew-del-yes': d => { const f = crewDoc().f?.[d.id]; S.confirmDel = null; closeSheet(); editCrew(cd => { delete cd.f[d.id]; delete cd.fire[d.id]; }); if (f) toast(`${f.n} ist nicht mehr in deiner Crew.`); },
+  'crew-card': () => openCard(),
+  'card-share': () => { const k = S.card; if (k?.file && navigator.share) navigator.share({ files: [k.file], title: 'Meine Comeback-Woche' }).catch(() => {}); },
+  remind: () => openSheet(remindSheet),
+  'remind-go': () => {
+    const tm = id => { const v = $('#' + id)?.value || ''; return /^\d{2}:\d{2}$/.test(v) ? v : null; };
+    const o = { tr: !!$('#rmTr')?.checked, sw: !!$('#rmSw')?.checked, wk: !!$('#rmWk')?.checked, trT: tm('rmTrT') || '18:00', swT: tm('rmSwT') || '20:30', days: cfg().days };
+    if (!o.tr && !o.sw && !o.wk) { toast('Wähle mindestens eine Erinnerung.'); return; }
+    if (!guard()) return;
+    o.id = myCid();
+    setCfg({ rmTr: o.trT, rmSw: o.swT });
+    downloadFile('comeback-erinnerungen.ics', buildIcs(o), 'text/calendar;charset=utf-8');
+    closeSheet(); toast('Kalenderdatei erstellt – öffne sie, um die Erinnerungen hinzuzufügen.');
+  },
+  privacy: () => { S.confirmWipe = false; openSheet(privacySheet); },
+  wipe: () => { S.confirmWipe = true; renderSheet(); },
+  'wipe-no': () => { S.confirmWipe = false; renderSheet(); },
+  'wipe-yes': () => wipeLocal()
 };
 
 function pickEx(e) {
@@ -229,6 +257,12 @@ document.addEventListener('submit', e => {
     if (!v || v < 30 || v > 300) { toast('Bitte ein Gewicht zwischen 30 und 300 kg eintragen.'); return; }
     editDay(ymd(new Date()), x => { x.w = Math.round(v * 10) / 10; });
     toast('Gewicht eingetragen.');
+  } else if (f === 'crew-name') {
+    const v = $('#crewName').value.trim().slice(0, 24);
+    if (!v) { toast('Gib einen Namen ein, damit deine Freunde dich erkennen.'); return; }
+    setCfg({ nick: v }); closeSheet(); shareCrew();
+  } else if (f === 'crew-paste') {
+    crewImport($('#crewIn').value);
   } else if (f === 'custom-ex') {
     const n = $('#cxName').value.trim(); if (!n || !guard()) return;
     const id = 'c' + Date.now().toString(36);
@@ -238,7 +272,9 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet) closeSheet(); });
 document.addEventListener('focusout', () => setTimeout(() => { if (S.pendingRender && !typingIn('#main') && !typingIn('#sheet')) { S.pendingRender = false; render(); } }, 60));
-addEventListener('hashchange', () => { const v = viewFromHash(); if (v && v !== S.view) { S.view = v; closeSheet(); render(); scrollTo(0, 0); } });
+addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#c=')) { if (S.ready && linkCrew()) crewImport(location.hash); else S.incoming = location.hash; return; }
+  const v = viewFromHash(); if (v && v !== S.view) { S.view = v; closeSheet(); render(); scrollTo(0, 0); } });
 
 // Laufende Uhren: Trainingsdauer und Heißhunger-Countdown
 setInterval(() => {
@@ -256,6 +292,7 @@ setInterval(() => {
 let loadTimer = null;
 function banner(t) { const b = $('#banner'); b.textContent = t; b.hidden = !t; }
 function onReady() {
+  memo = null; // Statistik aus der Zeit vor dem Laden verwerfen, sonst gelten alte Abzeichen als neu
   if (S.hotActive && (!S.active || (S.hotActive.u || 0) > (S.active.u || 0))) { S.active = S.hotActive; saveActive(); }
   S.hotActive = null;
   celebrate();
@@ -290,7 +327,8 @@ function localMode(msg) {
 }
 async function boot(hot) {
   hot = hot || {};
-  S.view = viewFromHash() || (VALID.includes(hot.view) ? hot.view : 'heute');
+  if (location.hash.startsWith('#c=')) S.incoming = location.hash;
+  S.view = S.incoming ? 'crew' : viewFromHash() || (VALID.includes(hot.view) ? hot.view : 'heute');
   if (typeof hot.weekOff === 'number') S.weekOff = hot.weekOff;
   if (hot.ob) S.ob = { ...S.ob, ...hot.ob };
   if (hot.active && Array.isArray(hot.active.ex)) S.hotActive = hot.active;
@@ -298,6 +336,7 @@ async function boot(hot) {
   loadTimer = setTimeout(() => { if (!S.ready) banner('Deine Daten sind gerade nicht erreichbar. Sobald sie geladen sind, kannst du weitermachen.'); }, 10000);
   if (!window.claude?.use) {
     S.standalone = true; localMode('');
+    if (S.incoming) { const inc = S.incoming; S.incoming = null; crewImport(inc); }
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
     return;
   }

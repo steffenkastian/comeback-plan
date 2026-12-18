@@ -92,7 +92,9 @@ window.APPDATA = (() => {
     'Zartbitterschokolade 85 %': ['snack', 'g', 100, 'Tafel à 100 g'],
     'Mandeln': ['snack', 'g', 200, 'Pck à 200 g'],
     'Edamame (TK)': ['tk', 'g', 500, 'Pck à 500 g'],
-    'Proteinriegel': ['snack', 'Stk']
+    'Proteinriegel': ['snack', 'Stk'],
+    'Zimt': ['basis', 'TL'],
+    'Datteln': ['snack', 'Stk', 25, 'Pck à 200 g']
   };
 
   // s: f = Frühstück, h = Hauptgericht, s = Snack · t = Minuten · k = kcal · p = Eiweiß (g)
@@ -219,7 +221,27 @@ window.APPDATA = (() => {
       st: ['Edamame 4 Min. in Salzwasser kochen.', 'Mit grobem Salz bestreuen und aus der Schote drücken.'] },
     { id: 's9', s: 's', n: 'Proteinriegel', t: 0, k: 200, p: 20, tags: ['suess'],
       i: [['Proteinriegel', 1]],
-      st: ['Für unterwegs – gehört in die Sporttasche.'] }
+      st: ['Für unterwegs – gehört in die Sporttasche.'] },
+    { id: 's10', s: 's', n: 'Zimt-Apfel mit Quark', t: 5, k: 215, p: 14, tags: ['suess', 'schnell'],
+      i: [['Apfel', 1], ['Magerquark', 100], ['Walnüsse', 10], ['Zimt', 1]],
+      st: ['Apfel würfeln und mit Zimt und 1 EL Wasser 3 Min. in Mikrowelle oder Pfanne weich dünsten.', 'Warm auf den Quark geben, Walnüsse drüberbröseln.'],
+      tip: 'Schmeckt wie Apfelstrudel – warm hilft besonders abends.' },
+    { id: 's11', s: 's', n: 'Schoko-Bananen-Taler', t: 10, k: 165, p: 3, tags: ['suess', 'mealprep'],
+      i: [['Banane', 1], ['Zartbitterschokolade 85 %', 10]],
+      st: ['Banane in Scheiben schneiden und auf Backpapier legen.', 'Schokolade schmelzen und je einen Klecks auf die Scheiben geben.', 'Mindestens 30 Min. ins Gefrierfach – hält dort wochenlang.'],
+      tip: 'Gleich eine ganze Dose vorbereiten.' },
+    { id: 's12', s: 's', n: 'Erdnuss-Datteln', t: 3, k: 160, p: 4, tags: ['suess', 'schnell'],
+      i: [['Datteln', 3], ['Erdnussbutter', 10], ['Zartbitterschokolade 85 %', 5]],
+      st: ['Datteln längs aufschneiden und entkernen.', 'Mit etwas Erdnussbutter füllen, ein Stückchen Schokolade obendrauf.'],
+      tip: 'Erinnert an Karamell und Schokoriegel – mit Ballaststoffen.' },
+    { id: 's13', s: 's', n: 'Joghurt-Beeren-Splitter', t: 5, k: 200, p: 17, tags: ['suess', 'mealprep'],
+      i: [['Skyr', 150], ['TK-Beeren', 60], ['Honig', 1], ['Mandeln', 10]],
+      st: ['Skyr mit Honig verrühren und 1 cm dick auf Backpapier streichen.', 'Beeren und gehackte Mandeln darauf verteilen, 2 Std. einfrieren.', 'In Stücke brechen und in einer Dose im Gefrierfach lagern.'],
+      tip: 'Knackt wie Eis-Schokolade.' },
+    { id: 's14', s: 's', n: 'Heißer Schoko-Kakao', t: 4, k: 180, p: 11, tags: ['suess', 'schnell'],
+      i: [['Milch', 300], ['Backkakao', 2], ['Honig', 1]],
+      st: ['Milch erhitzen, nicht kochen lassen.', 'Kakao und Honig einrühren und mit dem Schneebesen aufschäumen.'],
+      tip: 'Langsam getrunken ein gutes Abendritual statt Naschen.' }
   ];
 
   // Übung: [id, Name, Muskel, Gerät, Typ, Steigerung kg]
@@ -275,7 +297,14 @@ window.APPDATA = (() => {
     ['laufband', 'Laufband mit Steigung', 'Cardio', 'Gerät', 'm', 0],
     ['ergometer', 'Fahrrad-Ergometer', 'Cardio', 'Gerät', 'm', 0],
     ['crosstrainer', 'Crosstrainer', 'Cardio', 'Gerät', 'm', 0],
-    ['stepper', 'Stepper / Treppe', 'Cardio', 'Gerät', 'm', 0]
+    ['stepper', 'Stepper / Treppe', 'Cardio', 'Gerät', 'm', 0],
+    ['kniebeugekg', 'Kniebeugen ohne Gewicht', 'Beine', 'Körpergewicht', 'b', 0],
+    ['ausfallkg', 'Ausfallschritte ohne Gewicht', 'Beine', 'Körpergewicht', 'b', 0],
+    ['glutebridge', 'Glute Bridge', 'Po', 'Körpergewicht', 'b', 0],
+    ['superman', 'Superman halten', 'Rücken', 'Körpergewicht', 't', 0],
+    ['seitstuetz', 'Seitstütz', 'Core', 'Körpergewicht', 't', 0],
+    ['burpee', 'Burpees', 'Ganzkörper', 'Körpergewicht', 'b', 0],
+    ['mountain', 'Mountain Climbers', 'Cardio', 'Körpergewicht', 't', 0]
   ].map(([id, n, m, eq, t, inc]) => ({ id, n, m, eq, t, inc }));
 
   // Plan-Tag: [Übung, Sätze, Wiederholungen (oder Sekunden), Pause s]
@@ -302,6 +331,11 @@ window.APPDATA = (() => {
       days: [
         { n: 'Turnen A', ex: [['klimmzug', 5, '5', 120], ['ringdips', 4, '6-10', 120], ['pistol', 3, '5-8', 90], ['handstand', 4, '20-40', 90], ['lsit', 4, '10-20', 60], ['hollow', 3, '30', 60]] },
         { n: 'Turnen B', ex: [['ringrudern', 4, '8-12', 90], ['pike', 4, '6-10', 90], ['kniebeuge', 3, '6-8', 150], ['beinheben', 4, '8-12', 60], ['muscleup', 5, '1-3', 120], ['farmer', 3, '40', 90]] }
+      ] },
+    { id: 'home', n: 'Zuhause · 20 Minuten', per: 3, d: 'Ohne Geräte, für Tage ohne Studio. Kurz – und zählt voll.',
+      days: [
+        { n: 'Zuhause A', ex: [['kniebeugekg', 3, '15-20', 45], ['liegestuetz', 3, 'max', 60], ['glutebridge', 3, '15-20', 45], ['superman', 3, '30', 45], ['plank', 3, '30-45', 45]] },
+        { n: 'Zuhause B', ex: [['ausfallkg', 3, '10-12', 45], ['pike', 3, '6-10', 60], ['burpee', 3, '8-10', 60], ['seitstuetz', 3, '20-30', 45], ['mountain', 3, '30', 45]] }
       ] }
   ];
 

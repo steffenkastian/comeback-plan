@@ -23,10 +23,10 @@ function mkEx(e, n, rr, rest) {
   return { e, rr, rest: rest || cfg().rest, sugT, sets: Array.from({ length: Math.max(1, n) }, () => ({ k: ex.t === 'm' ? '' : k, r: '', ok: false })) };
 }
 
-function startWorkout(di) {
+function startWorkout(di, pid) {
   if (!guard()) return;
   if (S.active) { toast('Es läuft schon ein Training.'); go('training'); return; }
-  const p = curProg(), day = di == null ? null : p.days[di];
+  const p = (pid && progs().find(x => x.id === pid)) || curProg(), day = di == null ? null : p.days[di];
   S.active = { t0: Date.now(), name: day ? day.n : 'Freies Training', prog: day ? p.id : null, day: day ? di : null, ex: day ? day.ex.map(([e, n, rr, rest]) => mkEx(e, n, rr, rest)) : [] };
   saveActive(); ensureAudio(); closeSheet(); go('training'); render(); scrollTo(0, 0);
   if (!day) openSheet(() => exPicker('add'));
