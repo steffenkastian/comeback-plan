@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comeback-Plan</title>
+<meta name="claude:search" content="Ein Fitness- und Ernährungsplaner mit Wochenplan für schnelle Gerichte, automatischer Einkaufsliste, Süßigkeiten-Budget und Heißhunger-Hilfe. Man loggt Krafttraining im Studio mit Sätzen, Pausentimer, Rekorden, Levels und Abzeichen und motiviert sich gegenseitig in einer Crew mit Feed, Rangliste und Wochen-Challenge. Ruhiges, elegantes Design in tiefem Nachtblau mit korallenrotem Akzent, ein großer Ring zeigt den Wochenfortschritt. Ähnlich wie Gym-Logbuch, Meal-Planner und Habit-Tracker in einem.">
+<meta name="description" content="Kostenlose Web-App für den Neustart: Wochenplan mit schnellen Gerichten, automatische Einkaufsliste, Süßigkeiten-Budget und Gym-Logbuch mit Levels und Rekorden. Ohne Anmeldung, Daten bleiben auf dem Gerät.">
+<meta name="theme-color" content="#0f1226">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Comeback">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#heute" aria-label="Comeback – Start">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="3"/><path d="M16 4a12 12 0 0 1 12 12" fill="none" stroke="#e5482a" stroke-width="3" stroke-linecap="round"/></svg>
+      Comeback
+    </a>
+    <nav class="tabs" id="tabsTop" aria-label="Bereiche"></nav>
+    <span class="sync" id="sync" title="Speicherstatus"></span>
+    <button class="lvl-chip" id="lvlChip" data-act="go" data-v="ich" type="button"><b>1</b><span>Neustart</span></button>
+  </div>
+</header>
+<div class="banner" id="banner" hidden></div>
+<main id="main"><div class="wrap sec"><p class="mut">Lädt …</p></div></main>
+<nav class="tabs bottom" id="tabsBottom" aria-label="Bereiche"></nav>
+<div class="sheet" id="sheet" hidden><div class="sheet-box" id="sheetBox" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="food.js"></script>
+<script src="train.js"></script>
+<script src="home.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
