@@ -90,13 +90,13 @@ const ACT = {
   'ob-save': () => {
     if (!guard()) return;
     const o = S.ob, days = { 2: [1, 4], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4] }[o.goal] || [0, 2, 4];
-    setCfg({ sweetStart: o.sweets, sweetTarget: Math.min(1, o.sweets), goal: o.goal, days, prog: o.goal >= 4 ? 'ou4' : 'gk3', persons: o.persons, why: o.why.trim().slice(0, 200), sweetFrom: weekKey(new Date()), since: ymd(new Date()), onboarded: true });
+    setCfg({ sweetStart: o.sweets, sweetTarget: Math.min(1, o.sweets), goal: o.goal, days, prog: o.goal >= 4 ? 'ou4' : 'gk3', persons: o.persons, diet: DIETS.some(x => x[0] === o.diet) ? o.diet : 'alles', why: o.why.trim().slice(0, 200), sweetFrom: weekKey(new Date()), since: ymd(new Date()), onboarded: true });
     toast("Los geht's! Dein Plan steht."); confetti();
   },
   wk: d => { S.weekOff = +d.n === 0 ? 0 : Math.max(-8, Math.min(8, S.weekOff + +d.n)); render(); },
   reroll: () => {
-    const wk = curWeek(), id = 'w-' + wk, prev = clone(S.docs[id]), fresh = genWeek(wk, Date.now());
-    const from = wk === weekKey(new Date()) ? dow(new Date()) : 0;
+    const wk = curWeek(), id = 'w-' + wk, prev = clone(S.docs[id]);
+    const from = wk === weekKey(new Date()) ? dow(new Date()) : 0, fresh = genWeek(wk, Date.now(), { meals: weekMeals(wk), from });
     if (!guard()) return;
     editWeek(wk, w => { for (const k of Object.keys(fresh)) if (+k[0] >= from) { w.meals[k] = fresh[k]; if (w.done) delete w.done[k]; } });
     toast(`Neue Vorschläge ab ${from ? 'heute' : 'Montag'}.`, { label: 'Rückgängig', fn: () => { if (prev) { delete prev.u; put(id, prev); } else del(id); } });
@@ -109,18 +109,44 @@ const ACT = {
   'rx-no': d => { const c = cfg(); setCfg({ no: c.no.includes(d.id) ? c.no.filter(x => x !== d.id) : [...c.no, d.id] }); },
   'rx-plan': d => { const day = +$('#planDay').value, sl = $('#planSlot').value; closeSheet(); editWeek(curWeek(), w => { w.meals[day + sl] = d.id; if (w.done) delete w.done[day + sl]; }); toast(`Eingeplant: ${WDL[day]}, ${SLOTL[sl]}`); },
   rxf: d => { S.rxF = d.f; render(); },
+  // Einkaufsliste: abhaken, Zeitraum wählen, neue Liste
   shop: d => {
-    editWeek(d.wk, w => {
-      w.checked = { ...(w.checked || {}) };
-      if (w.checked[d.n]) delete w.checked[d.n]; else w.checked[d.n] = 1;
-      if (!w.shopDone) {
-        const need = Object.keys(shopList(d.wk, w.meals)).filter(n => catOf(n) !== 'basis').concat((w.extra || []).map(x => 'x:' + x.id));
-        if (need.length && need.every(n => w.checked[n])) { w.shopDone = 1; setTimeout(() => { toast('Einkauf erledigt! +50 XP'); confetti(); }, 50); }
+    let fin = false, xp = false;
+    editShop(s => {
+      s.c = { ...(s.c || {}) };
+      if (s.c[d.n]) delete s.c[d.n]; else s.c[d.n] = 1;
+      if (s.done) return;
+      const need = Object.keys(shopList(s)).filter(n => catOf(n) !== 'basis').concat((s.x || []).map(x => 'x:' + x.id));
+      if (need.length && need.every(n => s.c[n])) {
+        s.done = 1; fin = true;
+        const wk = weekKey(parseYmd(s.from));
+        if (!s.dw.includes(wk) && !S.docs['w-' + wk]?.shopDone) { s.dw = [...s.dw, wk]; xp = true; }
       }
     });
+    if (fin) setTimeout(() => { toast(xp ? 'Einkauf erledigt! +50 XP' : 'Einkauf erledigt!'); confetti(); }, 50);
   },
-  'shop-copy': d => shareOrCopy(shopCopyText(d.wk)),
-  'extra-del': d => editWeek(d.wk, w => { w.extra = (w.extra || []).filter(x => x.id !== d.id); if (w.checked) { w.checked = { ...w.checked }; delete w.checked['x:' + d.id]; } }),
+  'shop-copy': () => shareOrCopy(shopCopyText()),
+  'extra-del': d => editShop(s => { s.x = (s.x || []).filter(x => x.id !== d.id); if (s.c) { s.c = { ...s.c }; delete s.c['x:' + d.id]; } }),
+  'shop-days': d => {
+    const cur = activeShop().days, n = Math.min(SHOP_MAX, Math.max(1, d.v ? +d.v : cur + (+d.n || 0)));
+    if (!n || n === cur) return;
+    editShop(s => { s.days = n; s.done = 0; });
+    setCfg({ shopDays: n });
+  },
+  'shop-new': () => editShop(s => { const ch = s.c || {}; s.x = (s.x || []).filter(x => !ch['x:' + x.id]); s.from = ymd(new Date()); s.days = +cfg().shopDays || s.days; s.c = {}; s.done = 0; }),
+  'shop-for': d => {
+    if (!guard()) return;
+    const prev = S.docs.shop ? clone(S.docs.shop) : null;
+    editShop(s => { const ch = s.c || {}; s.x = (s.x || []).filter(x => !ch['x:' + x.id]); s.from = d.from; s.days = +d.days || 7; s.c = {}; s.done = 0; });
+    go('einkauf'); scrollTo(0, 0);
+    toast(`Einkaufsliste für ${weekLabel(d.from)}`, { label: 'Rückgängig', fn: () => { if (prev) { delete prev.u; put('shop', prev); } else del('shop'); } });
+  },
+  diet: d => {
+    if (cfg().diet === d.v || !DIETS.some(x => x[0] === d.v)) return;
+    applyDiet({ diet: d.v });
+    toast(`${dietLabel(d.v)}: Plan ab heute angepasst.`);
+  },
+  'ob-diet': (d, b) => { S.ob.diet = d.v; b.parentElement.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === d.v))); },
   'wo-start': d => startWorkout(d.d === '' || d.d == null ? null : +d.d, d.p),
   'wo-finish': () => finishWorkout(),
   'wo-menu': () => { S.confirmDiscard = false; openSheet(woMenu); },
@@ -167,7 +193,7 @@ const ACT = {
     if (!guard()) return;
     let o = null;
     try { o = JSON.parse($('#impArea').value); } catch (e) { o = null; }
-    const ok = o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([k, v]) => /^(settings$|crew$|w-|m-|wo-|p-|x-)/.test(k) && v && typeof v === 'object' && !Array.isArray(v)) : [];
+    const ok = o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([k, v]) => /^(settings$|crew$|shop$|w-|m-|wo-|p-|x-)/.test(k) && v && typeof v === 'object' && !Array.isArray(v)) : [];
     if (!ok.length) { toast('Darin habe ich keine gesicherten Daten gefunden.'); return; }
     ok.forEach(([k, v], i) => { const d = { ...v, u: Date.now() }; S.docs[k] = d; queue('p:' + k, d, 300 + i * 120); });
     closeSheet(); changed(); toast(`${ok.length} Einträge importiert.`);
@@ -236,10 +262,15 @@ document.addEventListener('input', e => {
   else if (t.id === 'obSweets') { S.ob.sweets = +t.value; $('#obSv').textContent = t.value; }
   else if (t.id === 'obWhy') S.ob.why = t.value;
 });
-const NUMK = ['persons', 'goal', 'rest', 'sweetStart', 'sweetTarget', 'startW', 'goalW'];
+const NUMK = ['persons', 'goal', 'rest', 'sweetStart', 'sweetTarget', 'startW', 'goalW', 'meatMax', 'shopDays'];
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
-  if (d.set) { let v = t.type === 'checkbox' ? t.checked : t.value; if (NUMK.includes(d.set)) v = v === '' ? null : num(v); if (d.set === 'nick' || d.set === 'why') v = String(v).trim().slice(0, d.set === 'nick' ? 24 : 200); setCfg({ [d.set]: v }); }
+  if (d.set) {
+    let v = t.type === 'checkbox' ? t.checked : t.value; if (NUMK.includes(d.set)) v = v === '' ? null : num(v); if (d.set === 'nick' || d.set === 'why') v = String(v).trim().slice(0, d.set === 'nick' ? 24 : 200);
+    if (d.set === 'diet' || d.set === 'meatMax') { applyDiet({ [d.set]: v }); toast('Plan ab heute angepasst.'); } else setCfg({ [d.set]: v });
+  }
+  else if (t.id === 'meatMax') { applyDiet({ meatMax: +t.value }); toast(`Höchstens ${t.value}× Fleisch pro Woche – Plan ab heute angepasst.`); }
+  else if (t.id === 'shopFrom' && /^\d{4}-\d{2}-\d{2}$/.test(t.value)) editShop(s => { s.from = t.value; s.done = 0; });
   else if (d.slot) setCfg({ slots: { ...cfg().slots, [d.slot]: t.checked } });
   else if (d.share) setCfg({ share: { ...cfg().share, [d.share]: t.checked } });
   else if (t.id === 'obPersons') S.ob.persons = +t.value;
@@ -250,7 +281,7 @@ document.addEventListener('submit', e => {
   const f = e.target.dataset.form;
   if (f === 'extra') {
     const v = $('#extraIn').value.trim(); if (!v) return;
-    editWeek(curWeek(), w => { w.extra = [...(w.extra || []), { id: Date.now().toString(36), n: v.slice(0, 60) }]; });
+    editShop(s => { s.x = [...(s.x || []), { id: Date.now().toString(36), n: v.slice(0, 60) }].slice(-60); s.done = 0; });
     $('#extraIn')?.focus();
   } else if (f === 'weight') {
     const v = num($('#wIn').value);

@@ -15,10 +15,11 @@ Keine Anmeldung, kein Download, keine Werbung. Läuft im Browser auf Handy und C
 - Auslöser notieren und Muster erkennen; süßfreie Tage werden belohnt
 
 **Essen**
-- Wochenplan mit 41 schnellen Rezepten, darunter 12 süße Snacks als Ersatz für Schokolade & Co.
-- Jede Mahlzeit lässt sich tauschen oder neu würfeln; Favoriten kommen öfter vor
+- Wochenplan mit 74 schnellen Rezepten: 12 Frühstücke, 45 Hauptgerichte (21 vegetarisch, 7 mit Fisch, 17 mit Fleisch) und 17 Snacks, davon 12 süße als Ersatz für Schokolade & Co.
+- Ernährung wählbar: Alles, **Weniger Fleisch** (höchstens 0–4 Fleischgerichte pro Woche), Fisch statt Fleisch, **Vegetarisch** oder ohne Fisch
+- Kein Hauptgericht doppelt in einer Woche; jede Mahlzeit lässt sich tauschen oder neu würfeln, Favoriten kommen öfter vor
 - Reste-Logik: Abends etwas mehr kochen, mittags am nächsten Tag essen
-- Einkaufsliste wird automatisch erzeugt, nach Supermarkt-Abteilungen sortiert, mit Packungsgrößen – abhaken oder teilen
+- Einkaufsliste für **frei wählbare Tage** (1 bis 14, ab heute oder einem späteren Tag, auch über das Wochenende hinaus), nach Supermarkt-Abteilungen sortiert, mit Packungsgrößen – abhaken oder teilen
 
 **Training**
 - Fertige Pläne: Ganzkörper für den Wiedereinstieg, Oberkörper/Unterkörper, Push/Pull/Beine, Turner-Kraft und **Zuhause · 20 Minuten** ohne Geräte

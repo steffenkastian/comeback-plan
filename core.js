@@ -93,11 +93,11 @@ const S = {
   members: {}, kudos: {}, names: {}, memLoaded: false,
   view: 'heute', weekOff: 0, rxF: 'alle', rxQ: '', lb: 'wo', exQ: '', exM: '',
   active: null, rest: null, sheet: null, pick: null, pe: null,
-  ob: { sweets: 4, goal: 3, persons: 1, why: '' },
+  ob: { sweets: 4, goal: 3, persons: 1, diet: 'alles', why: '' },
   pendingRender: false, prev: null
 };
 
-const DEF = { persons: 1, diet: 'alles', slots: { f: true, m: true, a: true, s: true }, lunchRest: true, goal: 3, days: [0, 2, 4], prog: 'gk3', rest: 90, sweetStart: 4, sweetTarget: 1, sweetFrom: null, why: '', startW: null, goalW: null, share: { on: true, sugar: true, weight: false }, nick: '', fav: [], no: [], onboarded: false };
+const DEF = { persons: 1, diet: 'alles', meatMax: 2, shopDays: 7, slots: { f: true, m: true, a: true, s: true }, lunchRest: true, goal: 3, days: [0, 2, 4], prog: 'gk3', rest: 90, sweetStart: 4, sweetTarget: 1, sweetFrom: null, why: '', startW: null, goalW: null, share: { on: true, sugar: true, weight: false }, nick: '', fav: [], no: [], onboarded: false };
 function cfg() {
   const s = S.docs.settings || {};
   return { ...DEF, ...s, slots: { ...DEF.slots, ...(s.slots || {}) }, share: { ...DEF.share, ...(s.share || {}) }, fav: [...(s.fav || [])], no: [...(s.no || [])], days: [...(s.days || DEF.days)] };
@@ -270,11 +270,14 @@ function stats() {
   }
   st.sfRunNow = prev === ymd(addDays(now, -1)) ? run : 0;
 
+  // Einkauf: höchstens einmal 50 XP pro Woche (alte Wochenlisten und neue Tageslisten zusammen)
+  const shopWeeks = new Set((Array.isArray(S.docs.shop?.dw) ? S.docs.shop.dw : []).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)));
   for (const [id, w] of Object.entries(S.docs)) if (id.startsWith('w-') && w) {
     const n = Object.values(w.done || {}).filter(Boolean).length, x = W(id.slice(2));
     st.mealsDone += n; st.xp += 10 * n; x.xp += 10 * n;
-    if (w.shopDone) { st.shopDone++; st.xp += 50; x.xp += 50; }
+    if (w.shopDone) shopWeeks.add(id.slice(2));
   }
+  for (const k of shopWeeks) { st.shopDone++; st.xp += 50; W(k).xp += 50; }
   for (const [k, x] of Object.entries(st.weeks)) if (k < wkNow && x.logged >= 5 && x.sw <= budgetFor(k)) { st.budgetWeeks++; st.xp += 100; x.xp += 100; }
 
   if (st.wos.length) {

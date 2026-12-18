@@ -3,6 +3,10 @@
 
 const curWeek = () => weekKey(addDays(new Date(), 7 * S.weekOff));
 const isVeg = r => !r.tags.includes('fleisch') && !r.tags.includes('fisch');
+const kindOf = r => (r.tags.includes('fleisch') ? 'Fleisch' : r.tags.includes('fisch') ? 'Fisch' : 'vegetarisch');
+// Ernährung: "weniger" erlaubt alles, begrenzt Fleischgerichte aber pro Woche (meatMax)
+const DIETS = [['alles', 'Alles'], ['weniger', 'Weniger Fleisch'], ['ohnefleisch', 'Fisch statt Fleisch'], ['veggie', 'Vegetarisch'], ['ohnefisch', 'Ohne Fisch']];
+const dietLabel = k => (DIETS.find(x => x[0] === k) || DIETS[0])[1];
 function dietOk(r, diet) {
   if (diet === 'veggie') return isVeg(r);
   if (diet === 'ohnefisch') return !r.tags.includes('fisch');
@@ -10,10 +14,42 @@ function dietOk(r, diet) {
   return true;
 }
 
-// Vorschlag einer Woche: stabil pro Woche, Favoriten werden bevorzugt
-function genWeek(wk, salt = 0) {
-  const c = cfg(), r = rng(hash(wk + ':' + salt));
+// Vorschlag einer Woche: stabil pro Woche, Favoriten werden bevorzugt, kein Gericht doppelt
+const LEGACY_WK = '2026-12-14';
+const LEGACY_RX = /^(f[1-7]|m([1-9]|1\d|20)|s([1-9]|1[0-4]))$/;
+// keep = { meals, from }: Tage vor "from" bleiben, ihre Gerichte zählen für Dopplungen und das Fleisch-Limit mit
+function genWeek(wk, salt = 0, keep = null) {
+  const c = cfg();
+  // Bis zur Woche des Rezept-Updates bleibt der bisherige Vorschlag, damit laufende Pläne und Einkäufe stimmen
+  if (!salt && wk <= LEGACY_WK && c.diet !== 'weniger') return genWeekV1(wk, c);
+  const r = rng(hash(wk + ':' + salt + ':v2'));
   const ord = s => D.recipes.filter(x => x.s === s && !c.no.includes(x.id) && dietOk(x, c.diet))
+    .map(x => [r() + (c.fav.includes(x.id) ? 0.45 : 0), x.id]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  const F = ord('f'), H = ord('h'), N = ord('s'), m = {};
+  const cap = c.diet === 'weniger' ? Math.max(0, Math.round(+c.meatMax || 0)) : Infinity, used = new Set();
+  let hi = 0, meat = 0;
+  const from = keep ? keep.from : 0;
+  if (keep) for (const [k, id] of Object.entries(keep.meals || {})) if (+k[0] < from && (k[1] === 'a' || k[1] === 'm') && RX[id]) { used.add(id); if (RX[id].tags.includes('fleisch')) meat++; }
+  const main = () => {
+    for (let pass = 0; pass < 2; pass++) for (let t = 0; t < H.length; t++) {
+      const id = H[(hi + t) % H.length], meaty = RX[id].tags.includes('fleisch');
+      if ((pass === 0 && used.has(id)) || (meaty && meat >= cap)) continue;
+      hi = (hi + t + 1) % H.length; used.add(id); if (meaty) meat++;
+      return id;
+    }
+    return 'x';
+  };
+  for (let d = from; d < 7; d++) {
+    if (F.length) m[d + 'f'] = d < 5 ? F[d % 2] || F[0] : F[(d - 3) % F.length] || F[0];
+    m[d + 'a'] = H.length ? main() : 'x';
+    m[d + 'm'] = c.lunchRest && d > 0 ? 'rest' : (H.length ? main() : 'x');
+    if (N.length) m[d + 's'] = N[d % N.length];
+  }
+  return m;
+}
+function genWeekV1(wk, c) {
+  const r = rng(hash(wk + ':0'));
+  const ord = s => D.recipes.filter(x => LEGACY_RX.test(x.id) && x.s === s && !c.no.includes(x.id) && dietOk(x, c.diet))
     .map(x => [r() + (c.fav.includes(x.id) ? 0.45 : 0), x.id]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
   const F = ord('f'), H = ord('h'), N = ord('s'), m = {};
   for (let d = 0; d < 7; d++) {
@@ -23,6 +59,25 @@ function genWeek(wk, salt = 0) {
     if (N.length) m[d + 's'] = N[d % N.length];
   }
   return m;
+}
+// Ernährung wechseln: Diese Woche ab heute und schon gespeicherte nächste Woche neu planen
+function applyDiet(patch) {
+  if (!guard()) return;
+  const tw = weekKey(new Date()), nw = ymd(addDays(parseYmd(tw), 7));
+  const weeks = [[tw, dow(new Date())], [nw, 0]].filter(([wk]) => wk === tw || S.docs['w-' + wk]);
+  const prev = Object.fromEntries(weeks.map(([wk]) => [wk, clone(weekMeals(wk))]));
+  setCfg(patch);
+  const salt = Date.now();
+  for (const [wk, from] of weeks) {
+    const fresh = genWeek(wk, salt, { meals: prev[wk], from });
+    editWeek(wk, w => { w.meals = { ...prev[wk] }; for (const k of Object.keys(fresh)) if (+k[0] >= from) { w.meals[k] = fresh[k]; if (w.done) delete w.done[k]; } });
+  }
+}
+// Wie viele Fleisch-, Fisch- und vegetarische Gerichte wirklich gekocht werden
+function mixOf(meals) {
+  const n = { Fleisch: 0, Fisch: 0, vegetarisch: 0 };
+  for (const [k, id] of Object.entries(meals)) if ((k[1] === 'a' || k[1] === 'm') && RX[id]) n[kindOf(RX[id])]++;
+  return n;
 }
 const weekMeals = wk => S.docs['w-' + wk]?.meals || genWeek(wk);
 function editWeek(wk, fn) {
@@ -40,16 +95,47 @@ function resolveMeal(meals, d, s) {
   return RX[id] ? id : null;
 }
 
-// Einkaufsliste: Zutaten × Personen, Abendessen doppelt, wenn es am nächsten Mittag Reste gibt
-function shopList(wk, meals) {
-  const c = cfg(), agg = {};
-  for (const [k, id] of Object.entries(meals)) {
-    const d = +k[0], s = k[1], r = RX[id];
-    if (!c.slots[s] || !r) continue;
-    let mult = c.persons;
-    if (s === 'a' && c.slots.m && d < 6 && meals[(d + 1) + 'm'] === 'rest') mult *= 2;
-    for (const [n, q] of r.i) agg[n] = (agg[n] || 0) + q * mult;
+// Einkaufsliste für frei wählbare Tage (über Wochengrenzen hinweg).
+// Gespeichert im Dokument "shop": from, days, c (abgehakt), x (eigene Artikel), done, dw (Wochen mit XP)
+const SHOP_MAX = 14;
+function activeShop() {
+  const c = cfg(), tk = ymd(new Date());
+  let s = S.docs.shop;
+  if (!s) { // Abgehaktes aus der bisherigen Wochenliste übernehmen
+    const wk = weekKey(new Date()), w = S.docs['w-' + wk];
+    if (w && ((w.checked && Object.keys(w.checked).length) || (w.extra && w.extra.length))) s = { from: wk, days: 7, c: { ...(w.checked || {}) }, x: [...(w.extra || [])], done: w.shopDone ? 1 : 0, dw: w.shopDone ? [wk] : [] };
   }
+  if (s && s.from && ymd(addDays(parseYmd(s.from), +s.days || 7)) > tk) return { c: {}, x: [], dw: [], ...s, days: Math.min(SHOP_MAX, Math.max(1, +s.days || 7)) };
+  return { from: tk, days: Math.min(SHOP_MAX, Math.max(1, +c.shopDays || 7)), c: {}, x: [], dw: s?.dw || [] };
+}
+function editShop(fn) {
+  if (!guard()) return;
+  const s = clone(activeShop());
+  delete s.u;
+  fn(s);
+  s.days = Math.min(SHOP_MAX, Math.max(1, Math.round(+s.days || 7)));
+  s.dw = (s.dw || []).slice(-80);
+  put('shop', s);
+}
+const shopDates = s => Array.from({ length: s.days }, (_, i) => addDays(parseYmd(s.from), i));
+const shopRange = s => { const a = parseYmd(s.from), b = addDays(a, s.days - 1); return s.days === 1 ? `${WD[dow(a)]}, ${dshort(a)}` : `${WD[dow(a)]}, ${dshort(a)} – ${WD[dow(b)]}, ${dshort(b)}`; };
+// Gerichte im Zeitraum: Abendessen doppelt, wenn es am nächsten Mittag Reste gibt
+function shopMeals(s = activeShop()) {
+  const c = cfg(), cache = {}, wm = wk => cache[wk] || (cache[wk] = weekMeals(wk)), out = [];
+  for (const date of shopDates(s)) {
+    const meals = wm(weekKey(date)), d = dow(date);
+    for (const sl of SLOTS) {
+      const r = RX[meals[d + sl]];
+      if (!c.slots[sl] || !r) continue;
+      const nx = addDays(date, 1), twice = sl === 'a' && c.slots.m && dow(nx) > 0 && wm(weekKey(nx))[dow(nx) + 'm'] === 'rest';
+      out.push({ date, sl, r, mult: c.persons * (twice ? 2 : 1), twice });
+    }
+  }
+  return out;
+}
+function shopList(s = activeShop()) {
+  const agg = {};
+  for (const { r, mult } of shopMeals(s)) for (const [n, q] of r.i) agg[n] = (agg[n] || 0) + q * mult;
   return agg;
 }
 const PL = { Dose: 'Dosen', Scheibe: 'Scheiben', Zehe: 'Zehen', Kopf: 'Köpfe' };
@@ -108,39 +194,54 @@ V.essen = () => {
   let kc = 0, pr = 0;
   for (let d = 0; d < 7; d++) for (const s of sl) { const r = RX[resolveMeal(meals, d, s)]; if (r) { kc += r.k; pr += r.p; } }
   const days = WD.map((_, d) => { const dd = addDays(mon, d); return `<div class="card day ${ymd(dd) === tk ? 'today' : ''}"><h3>${WDL[d]} <small>${dshort(dd)}</small></h3><div>${sl.map(s => mealRow(wk, d, s, meals)).join('')}</div></div>`; }).join('');
+  const mix = mixOf(meals), chips = DIETS.filter(([k], i) => i < 4 || c.diet === k);
+  const shopBtn = S.weekOff > 0 ? `<button class="btn white" data-act="shop-for" data-from="${wk}" data-days="7">${ic('cart')} Für diese Woche einkaufen</button>` : `<a class="btn white" href="#einkauf">${ic('cart')} Einkaufsliste</a>`;
   return `<section class="band"><div class="wrap stack" style="gap:14px">${subnav('essen')}
     <h1>Wochenplan</h1>
-    <div class="row">${weekNav(wk)}<span class="sp"></span><button class="btn ghost" data-act="reroll">${ic('dice')} Neu vorschlagen</button><a class="btn white" href="#einkauf">${ic('cart')} Einkaufsliste</a></div>
-    <p class="mut">Für ${c.persons} ${c.persons > 1 ? 'Personen' : 'Person'} · im Schnitt ca. ${fmt(kc / 7, 0)} kcal und ${fmt(pr / 7, 0)} g Eiweiß pro Tag und Person. Gericht antippen für das Rezept, Pfeile zum Tauschen, Haken, wenn gegessen.</p>
+    <div class="row">${weekNav(wk)}<span class="sp"></span><button class="btn ghost" data-act="reroll">${ic('dice')} Neu vorschlagen</button>${shopBtn}</div>
+    <div class="row diet"><span class="lab">Ernährung</span><div class="chips">${chips.map(([k, l]) => `<button class="chip" data-act="diet" data-v="${k}" aria-pressed="${c.diet === k}">${l}</button>`).join('')}</div>
+      ${c.diet === 'weniger' ? `<label class="row nw meatmax">Fleisch höchstens<select id="meatMax" aria-label="Fleischgerichte pro Woche">${[0, 1, 2, 3, 4].map(n => `<option value="${n}" ${+c.meatMax === n ? 'selected' : ''}>${n}×</option>`).join('')}</select>pro Woche</label>` : ''}</div>
+    <p class="mut">Für ${c.persons} ${c.persons > 1 ? 'Personen' : 'Person'} · gekocht wird ${mix.Fleisch}× Fleisch, ${mix.Fisch}× Fisch, ${mix.vegetarisch}× vegetarisch · im Schnitt ca. ${fmt(kc / 7, 0)} kcal und ${fmt(pr / 7, 0)} g Eiweiß pro Tag und Person. Gericht antippen für das Rezept, Pfeile zum Tauschen, Haken, wenn gegessen.</p>
   </div></section>
   <section class="sec"><div class="wrap days">${days}</div></section>`;
 };
 
 V.einkauf = () => {
-  const c = cfg(), wk = curWeek(), w = S.docs['w-' + wk] || {}, ch = w.checked || {}, list = shopList(wk, weekMeals(wk));
+  const c = cfg(), s = activeShop(), ch = s.c || {}, list = shopList(s), meals = shopMeals(s), tk = ymd(new Date());
   const groups = {};
   for (const [n, q] of Object.entries(list)) (groups[catOf(n)] || (groups[catOf(n)] = [])).push([n, q]);
-  const extra = w.extra || [], main = D.cats.filter(([k]) => k !== 'basis' && groups[k]);
+  const extra = s.x || [], main = D.cats.filter(([k]) => k !== 'basis' && groups[k]);
   let total = extra.length, got = extra.filter(x => ch['x:' + x.id]).length;
   for (const [k] of main) for (const [n] of groups[k]) { total++; if (ch[n]) got++; }
-  const item = (key, name, q, hint) => `<label class="item ${ch[key] ? 'got' : ''}"><input type="checkbox" id="chk-${hash(key)}" data-act="shop" data-wk="${wk}" data-n="${esc(key)}" ${ch[key] ? 'checked' : ''}><span class="nm">${esc(name)}${hint ? `<small>${esc(hint)}</small>` : ''}</span><span class="q">${esc(q)}</span></label>`;
+  const item = (key, name, q, hint) => `<label class="item ${ch[key] ? 'got' : ''}"><input type="checkbox" id="chk-${hash(key)}" data-act="shop" data-n="${esc(key)}" ${ch[key] ? 'checked' : ''}><span class="nm">${esc(name)}${hint ? `<small>${esc(hint)}</small>` : ''}</span><span class="q">${esc(q)}</span></label>`;
   const cats = main.map(([k, l]) => `<div class="shop-cat"><h3>${l}</h3>${groups[k].sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([n, q]) => item(n, n, qtyTxt(n, q), packTxt(n, q))).join('')}</div>`).join('');
-  const ex = extra.length ? `<div class="shop-cat"><h3>Eigene Artikel</h3>${extra.map(x => `<div class="row nw">${item('x:' + x.id, x.n, '', '')}<button class="ib" data-act="extra-del" data-wk="${wk}" data-id="${esc(x.id)}" aria-label="Entfernen">${ic('x')}</button></div>`).join('')}</div>` : '';
+  const ex = extra.length ? `<div class="shop-cat"><h3>Eigene Artikel</h3>${extra.map(x => `<div class="row nw">${item('x:' + x.id, x.n, '', '')}<button class="ib" data-act="extra-del" data-id="${esc(x.id)}" aria-label="Entfernen">${ic('x')}</button></div>`).join('')}</div>` : '';
   const basis = groups.basis ? `<details class="vorrat"><summary>Vorrat prüfen (${groups.basis.length}): Öl, Gewürze und Saucen hast du meist schon</summary>${groups.basis.map(([n, q]) => item(n, n, qtyTxt(n, q), '')).join('')}</details>` : '';
+  const starts = Array.from({ length: 8 }, (_, i) => ymd(addDays(new Date(), i)));
+  if (!starts.includes(s.from)) { starts.push(s.from); starts.sort(); }
+  const startLbl = ds => { const i = Math.round((parseYmd(ds) - parseYmd(tk)) / 864e5), d = parseYmd(ds); return i < 0 ? `seit ${WDL[dow(d)]}, ${dshort(d)}` : `${i === 0 ? 'heute' : i === 1 ? 'morgen' : WDL[dow(d)]}, ${dshort(d)}`; };
+  const fresh = s.from === tk && !Object.keys(ch).length && !extra.length;
+  const dishes = meals.filter(m => m.sl !== 's');
   return `<section class="band"><div class="wrap stack" style="gap:14px">${subnav('einkauf')}
     <h1>Einkaufsliste</h1>
-    <div class="row">${weekNav(wk)}<span class="sp"></span><button class="btn white" data-act="shop-copy" data-wk="${wk}">${S.standalone ? `${ic('send')} Liste teilen` : `${ic('copy')} Liste kopieren`}</button></div>
+    <div class="shopctl">
+      <label class="f">Einkaufen ab<select id="shopFrom" aria-label="Erster Tag">${starts.map(ds => `<option value="${ds}" ${ds === s.from ? 'selected' : ''}>${startLbl(ds)}</option>`).join('')}</select></label>
+      <div class="f">Für wie viele Tage?<div class="row nw"><div class="counter"><button class="ib" data-act="shop-days" data-n="-1" aria-label="Ein Tag weniger" ${s.days <= 1 ? 'disabled' : ''}>${ic('minus')}</button><span class="num">${s.days}</span><button class="ib" data-act="shop-days" data-n="1" aria-label="Ein Tag mehr" ${s.days >= SHOP_MAX ? 'disabled' : ''}>${ic('plus')}</button></div><span>${s.days === 1 ? 'Tag' : 'Tage'}</span></div></div>
+      <div class="chips">${[3, 4, 5, 7, 10, 14].map(n => `<button class="chip" data-act="shop-days" data-v="${n}" aria-pressed="${s.days === n}">${n} Tage</button>`).join('')}</div>
+    </div>
+    <div class="row"><span class="num" style="font-size:22px">${shopRange(s)}</span><span class="sp"></span>${fresh ? '' : `<button class="btn ghost" data-act="shop-new">${ic('dice')} Neue Liste ab heute</button>`}<button class="btn white" data-act="shop-copy">${S.standalone ? `${ic('send')} Liste teilen` : `${ic('copy')} Liste kopieren`}</button></div>
     <div class="row nw"><div class="bar" style="flex:1;height:14px"><i style="width:${total ? (got / total) * 100 : 0}%"></i></div><b class="num" style="font-size:26px">${got}/${total}</b></div>
-    <p class="mut">Alles für deinen Wochenplan, für ${c.persons} ${c.persons > 1 ? 'Personen' : 'Person'} zusammengerechnet und aufgerundet. Komplett abgehakt gibt's 50 XP.</p>
+    <p class="mut">${dishes.length} ${dishes.length === 1 ? 'Gericht' : 'Gerichte'} aus deinem Plan, für ${c.persons} ${c.persons > 1 ? 'Personen' : 'Person'} zusammengerechnet und aufgerundet. Komplett abgehakt gibt's 50 XP (einmal pro Woche).</p>
   </div></section>
   <section class="sec"><div class="wrap">
     <form class="row nw" data-form="extra" style="max-width:640px;margin-bottom:8px"><input id="extraIn" placeholder="Eigenen Artikel hinzufügen, z. B. Spülmittel" maxlength="60" aria-label="Eigener Artikel"><button class="btn blue">${ic('plus')} Dazu</button></form>
-    <div class="shop-cols">${ex}${cats}</div>
+    <div class="shop-cols">${ex}${cats || '<p class="mut">Für diese Tage ist nichts geplant. Trag im Wochenplan Gerichte ein.</p>'}</div>
     ${basis}
+    <details class="vorrat"><summary>Diese Gerichte stecken drin (${dishes.length})</summary><ul class="ings">${dishes.map(m => `<li><span>${WD[dow(m.date)]} ${m.date.getDate()}.${m.date.getMonth() + 1}. · ${SLOTN[m.sl]}</span><b>${esc(m.r.n)}${m.twice ? ' (doppelt für morgen)' : ''}</b></li>`).join('')}</ul></details>
   </div></section>`;
 };
 
-const RXF = [['alle', 'Alle'], ['f', 'Frühstück'], ['h', 'Hauptgerichte'], ['s', 'Snacks'], ['fav', 'Favoriten'], ['veggie', 'Vegetarisch'], ['schnell', 'Bis 15 Min.'], ['suess', 'Süß']];
+const RXF = [['alle', 'Alle'], ['f', 'Frühstück'], ['h', 'Hauptgerichte'], ['s', 'Snacks'], ['fav', 'Favoriten'], ['veggie', 'Vegetarisch'], ['fisch', 'Fisch'], ['fleisch', 'Fleisch'], ['schnell', 'Bis 15 Min.'], ['mealprep', 'Meal-Prep'], ['comfort', 'Soulfood'], ['suess', 'Süß']];
 V.rezepte = () => `<section class="band"><div class="wrap stack" style="gap:14px">${subnav('rezepte')}
   <h1>Rezepte</h1>
   <p class="mut">${D.recipes.length} schnelle Gerichte mit viel Eiweiß – das hält lange satt und bremst die Lust auf Süßes. Herz = öfter im Plan.</p>
@@ -151,7 +252,8 @@ V.rezepte = () => `<section class="band"><div class="wrap stack" style="gap:14px
 function rxList() {
   const c = cfg(), q = S.rxQ.trim().toLowerCase(), f = S.rxF;
   const l = D.recipes.filter(r => (!q || r.n.toLowerCase().includes(q) || r.i.some(([n]) => n.toLowerCase().includes(q)))
-    && (f === 'alle' || r.s === f || (f === 'fav' && c.fav.includes(r.id)) || (f === 'veggie' && isVeg(r)) || (f === 'schnell' && r.t <= 15) || (f === 'suess' && r.tags.includes('suess'))));
+    && (f === 'alle' || r.s === f || (f === 'fav' && c.fav.includes(r.id)) || (f === 'veggie' && isVeg(r)) || (f === 'schnell' && r.t <= 15)
+      || (['suess', 'fisch', 'fleisch', 'mealprep', 'comfort'].includes(f) && r.tags.includes(f))));
   return l.map(r => `<button class="rc" data-act="rx" data-id="${r.id}"><span class="dot ${r.s === 's' ? 's' : isVeg(r) ? 'v' : ''}">${ic(r.s === 'f' ? 'clock' : r.s === 's' ? 'candy' : 'bowl')}</span><span><b>${esc(r.n)}</b><small>${TYPEL[r.s]} · ${r.t ? r.t + ' Min.' : 'ohne Kochen'} · ca. ${r.k} kcal · ${r.p} g Eiweiß${c.fav.includes(r.id) ? ' · Favorit' : ''}${c.no.includes(r.id) ? ' · ausgeblendet' : ''}</small></span></button>`).join('') || '<p class="mut">Nichts gefunden.</p>';
 }
 
@@ -181,12 +283,12 @@ function swapSheet(wk, k) {
    <div class="pick" id="swapList">
     ${s === 'm' && d > 0 ? opt('rest', 'Rest vom Abendessen gestern', 'abends doppelt kochen') : ''}
     ${opt('x', 'Frei / auswärts', 'nichts einkaufen')}
-    ${list.map(r => opt(r.id, r.n, `${r.t} Min. · ${r.k} kcal${c.fav.includes(r.id) ? ' · Favorit' : ''}`)).join('')}
+    ${list.map(r => opt(r.id, r.n, `${type === 'h' ? kindOf(r) + ' · ' : ''}${r.t} Min. · ${r.k} kcal${c.fav.includes(r.id) ? ' · Favorit' : ''}`)).join('')}
    </div>`;
 }
 
-function shopCopyText(wk) {
-  const w = S.docs['w-' + wk] || {}, ch = w.checked || {}, list = shopList(wk, weekMeals(wk)), lines = [`Einkaufsliste ${weekLabel(wk)}`];
+function shopCopyText(s = activeShop()) {
+  const ch = s.c || {}, list = shopList(s), lines = [`Einkaufsliste ${shopRange(s)} (${s.days} ${s.days === 1 ? 'Tag' : 'Tage'})`];
   for (const [k, l] of D.cats) {
     if (k === 'basis') continue;
     const items = Object.entries(list).filter(([n]) => catOf(n) === k && !ch[n]).sort((a, b) => a[0].localeCompare(b[0], 'de'));
@@ -194,7 +296,7 @@ function shopCopyText(wk) {
     lines.push('', l + ':');
     for (const [n, q] of items) lines.push(`- ${n}: ${qtyTxt(n, q)}`);
   }
-  const ex = (w.extra || []).filter(x => !ch['x:' + x.id]);
+  const ex = (s.x || []).filter(x => !ch['x:' + x.id]);
   if (ex.length) { lines.push('', 'Sonstiges:'); ex.forEach(x => lines.push('- ' + x.n)); }
   return lines.join('\n');
 }

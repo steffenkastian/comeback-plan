@@ -261,6 +261,23 @@ details.vorrat summary{min-height:48px;display:flex;align-items:center;font-weig
 .hotcard .kicker,.band .kicker{color:#ff9a85}
 .linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 
+/* Ernährung und Einkaufszeitraum */
+.band input[type=search],.band select{background:#fff;color:#141726;border-color:transparent}
+.band input[type=search]:focus,.band select:focus{box-shadow:0 0 0 3px rgba(255,255,255,.35)}
+.row.diet{gap:10px 14px}
+.row.diet .lab{font-size:13.5px;font-weight:700;color:rgba(255,255,255,.66);min-width:84px}
+.meatmax{gap:8px;font-size:14.5px;font-weight:600;color:rgba(255,255,255,.85)}
+.meatmax select{width:auto;min-height:38px;padding:6px 12px}
+.shopctl{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 24px}
+.shopctl .f{color:rgba(255,255,255,.75);font-size:13.5px}
+.shopctl label.f{min-width:220px;flex:0 1 260px}
+.shopctl .f .row{color:#fff;font-size:16px;font-weight:600}
+.shopctl .counter{gap:6px}
+.shopctl .counter .num{font-size:30px;min-width:2ch}
+.shopctl .counter .ib{background:rgba(255,255,255,.12);width:44px;height:44px}
+.shopctl .counter .ib:disabled{opacity:.35;cursor:default}
+.shopctl .chips{padding-bottom:4px}
+
 /* Ich */
 .badges{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(148px,1fr))}
 .badge{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:18px 10px 16px;border-radius:18px;background:var(--soft)}

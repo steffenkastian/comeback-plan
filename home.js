@@ -60,10 +60,11 @@ function onboardCard() {
   return `<div class="card hotcard" style="grid-column:1/-1">
    <b class="kicker">${CLAIM}</b>
    <h2>In 30 Sekunden startklar</h2>
-   <p>Vier kurze Fragen, dann passt sich alles an dich an. Ändern kannst du alles später unter „Ich“.</p>
+   <p>Fünf kurze Fragen, dann passt sich alles an dich an. Ändern kannst du alles später unter „Ich“.</p>
    <div class="grid3">
     <label class="f"><span>Süßes pro Tag im Moment: <b id="obSv">${o.sweets}</b> ${o.sweets === 1 ? 'Portion' : 'Portionen'}</span><input type="range" id="obSweets" min="0" max="12" value="${o.sweets}"><small>1 Portion ≈ 1 Riegel, eine Handvoll oder 3 Kekse. Dein Budget startet hier und sinkt Woche für Woche.</small></label>
     <div class="f">Trainings pro Woche<div class="chips">${[2, 3, 4, 5].map(n => `<button class="chip" data-act="ob-goal" data-n="${n}" aria-pressed="${o.goal === n}">${n}×</button>`).join('')}</div></div>
+    <div class="f">Wie isst du?<div class="chips">${DIETS.slice(0, 4).map(([k, l]) => `<button class="chip" data-act="ob-diet" data-v="${k}" aria-pressed="${(o.diet || 'alles') === k}">${l}</button>`).join('')}</div></div>
     <label class="f">Für wie viele Personen kochst du?<select id="obPersons">${[1, 2, 3, 4].map(n => `<option value="${n}" ${o.persons === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="f">Mein Warum (optional)<input id="obWhy" value="${esc(o.why)}" maxlength="140" placeholder="z. B. Ich will mich wieder so stark fühlen wie früher."></label>
    </div>
@@ -299,7 +300,9 @@ function settingsCard(c) {
   return `<div class="card"><h2>Einstellungen</h2><div class="settings">
    <div class="stack"><h3>Essen</h3>
     <label class="f">Personen im Haushalt${sel('persons', [[1, '1 Person'], [2, '2 Personen'], [3, '3 Personen'], [4, '4 Personen']])}</label>
-    <label class="f">Ernährung${sel('diet', [['alles', 'Alles'], ['ohnefisch', 'Ohne Fisch'], ['ohnefleisch', 'Ohne Fleisch (mit Fisch)'], ['veggie', 'Vegetarisch']])}</label>
+    <label class="f">Ernährung${sel('diet', DIETS)}</label>
+    ${c.diet === 'weniger' ? `<label class="f">Fleischgerichte pro Woche höchstens${sel('meatMax', [0, 1, 2, 3, 4].map(n => [n, n + '×']))}</label>` : ''}
+    <label class="f">Einkaufsliste standardmäßig für${sel('shopDays', [[3, '3 Tage'], [4, '4 Tage'], [5, '5 Tage'], [7, '7 Tage'], [10, '10 Tage'], [14, '14 Tage']])}</label>
     <div class="f">Mahlzeiten planen${SLOTS.map(s => `<label class="check"><input type="checkbox" id="slot-${s}" data-slot="${s}" ${c.slots[s] ? 'checked' : ''}> ${SLOTL[s]}</label>`).join('')}</div>
     <label class="check"><input type="checkbox" id="set-lunchRest" data-set="lunchRest" ${c.lunchRest ? 'checked' : ''}> Abends doppelt kochen, mittags gibt's den Rest</label>
    </div>

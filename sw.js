@@ -1,5 +1,5 @@
 // Offline-Unterstützung: immer zuerst frisch aus dem Netz laden, bei Funkloch aus dem Cache.
-const CACHE = 'comeback-v2';
+const CACHE = 'comeback-v3';
 const SHELL = [
   './', 'index.html', 'app.css', 'data.js', 'core.js', 'food.js', 'train.js', 'home.js', 'crew.js', 'main.js',
   'icon.svg', 'icon-192.png', 'manifest.webmanifest', 'fonts/manrope-latin.woff2', 'fonts/manrope-latin-ext.woff2'
