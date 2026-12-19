@@ -117,7 +117,34 @@ window.APPDATA = (() => {
     'Baked Beans': ['trocken', 'Dose', 1, 'Dose à 415 g'],
     'Ananas (Dose)': ['trocken', 'Dose', 1, 'Dose à 340 g'],
     'Gemüsebrühe': ['basis', 'TL'],
-    'Speisestärke': ['basis', 'TL']
+    'Speisestärke': ['basis', 'TL'],
+    // Obst & Rohkost für die festen Snacks
+    'Birne': ['obst', 'Stk'],
+    'Orange': ['obst', 'Stk'],
+    'Mandarinen': ['obst', 'Stk', 12, 'Netz à 1 kg (ca. 12 Stk)'],
+    'Kiwi': ['obst', 'Stk'],
+    'Heidelbeeren': ['obst', 'g', 125, 'Schale à 125 g'],
+    'Erdbeeren': ['obst', 'g', 500, 'Schale à 500 g'],
+    'Himbeeren': ['obst', 'g', 125, 'Schale à 125 g'],
+    'Mango': ['obst', 'Stk'],
+    'Ananas': ['obst', 'Stk'],
+    'Wassermelone': ['obst', 'Stk'],
+    'Honigmelone': ['obst', 'Stk'],
+    'Nektarine': ['obst', 'Stk'],
+    'Pfirsich': ['obst', 'Stk'],
+    'Pflaumen': ['obst', 'Stk'],
+    'Kirschen': ['obst', 'g', 500, 'Schale à 500 g'],
+    'Grapefruit': ['obst', 'Stk'],
+    'Granatapfel': ['obst', 'Stk'],
+    'Kaki': ['obst', 'Stk'],
+    'Aprikosen': ['obst', 'Stk'],
+    'Kohlrabi': ['obst', 'Stk'],
+    'Radieschen': ['obst', 'Bund'],
+    'Staudensellerie': ['obst', 'Stange', 8, 'Staude (ca. 8 Stangen)'],
+    'Zuckerschoten': ['obst', 'g', 150, 'Schale à 150 g'],
+    'Snack-Gurken': ['obst', 'Stk'],
+    'Snack-Paprika': ['obst', 'Stk', 8, 'Beutel (ca. 8 Stk)'],
+    'Blumenkohl': ['obst', 'Kopf']
   };
 
   // s: f = Frühstück, h = Hauptgericht, s = Snack · t = Minuten · k = kcal · p = Eiweiß (g)
@@ -382,8 +409,53 @@ window.APPDATA = (() => {
     { id: 's17', s: 's', n: 'Zwei gekochte Eier', t: 10, k: 150, p: 13, tags: ['mealprep'],
       i: [['Eier', 2]],
       st: ['Eier 8 Min. kochen und abschrecken.', 'Mit etwas Salz essen – hält sich gepellt 3 Tage im Kühlschrank.'],
-      tip: 'Gleich sechs auf Vorrat kochen.' }
+      tip: 'Gleich sechs auf Vorrat kochen.' },
+    ...fresh()
   ];
+
+  // Obst & Rohkost: feste Snacks über den Tag. por = Portion, sea = Saison-Monate (1–12)
+  function fresh() {
+    const O = (id, n, por, k, p, i, sea, st, tip) => ({ id, s: 'o', n, por, t: 2, k, p, tags: ['obst'], i, sea, st: st || ['Waschen und genießen.'], tip });
+    const R = (id, n, por, k, p, i, sea, st, tip) => ({ id, s: 'o', n, por, t: 5, k, p, tags: ['rohkost'], i, sea, st: st || ['Waschen, in Sticks schneiden, fertig.'], tip: tip || 'Für zwei, drei Tage auf einmal schneiden und in einer Dose mit etwas Wasser in den Kühlschrank stellen.' });
+    const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    return [
+      O('o1', 'Apfel', '1 Stück', 80, 0, [['Apfel', 1]], ALL, ['Waschen und in Spalten schneiden – geschnitten isst man ihn eher.'], 'Mit etwas Zimt bestreut schmeckt er fast wie Apfelkuchen.'),
+      O('o2', 'Birne', '1 Stück', 90, 1, [['Birne', 1]], [8, 9, 10, 11, 12, 1, 2, 3]),
+      O('o3', 'Banane', '1 Stück', 105, 1, [['Banane', 1]], ALL, ['Schälen, fertig.'], 'Ideal vor dem Training.'),
+      O('o4', 'Orange', '1 Stück', 70, 1, [['Orange', 1]], [11, 12, 1, 2, 3, 4], ['Schälen und in Spalten teilen.']),
+      O('o5', 'Mandarinen', '2 Stück', 70, 1, [['Mandarinen', 2]], [11, 12, 1, 2], ['Schälen, fertig.'], 'Eine Schale sichtbar auf den Tisch stellen – statt der Keksdose.'),
+      O('o6', 'Kiwi', '2 Stück', 85, 2, [['Kiwi', 2]], [10, 11, 12, 1, 2, 3, 4], ['Halbieren und mit einem Teelöffel auslöffeln.']),
+      O('o7', 'Weintrauben', '150 g', 100, 1, [['Trauben', 150]], [8, 9, 10, 11], ['Waschen, von den Stielen zupfen.'], 'Eingefroren schmecken sie wie kleine Eis-Bonbons.'),
+      O('o8', 'Heidelbeeren', '125 g', 70, 1, [['Heidelbeeren', 125]], [6, 7, 8, 9]),
+      O('o9', 'Erdbeeren', '200 g', 65, 1, [['Erdbeeren', 200]], [5, 6, 7], ['Waschen, Grün abzupfen.']),
+      O('o10', 'Himbeeren', '125 g', 65, 2, [['Himbeeren', 125]], [6, 7, 8, 9]),
+      O('o11', 'Mango', '½ Mango', 100, 1, [['Mango', 0.5]], [3, 4, 5, 6, 7], ['Längs am flachen Kern vorbei aufschneiden.', 'Fruchtfleisch gitterförmig einritzen und nach außen stülpen.']),
+      O('o12', 'Ananas', '200 g', 100, 1, [['Ananas', 0.25]], ALL, ['Schale und Strunk wegschneiden, in Stücke schneiden.'], 'Eine ganze Ananas reicht für vier Snacks und hält geschnitten 3 Tage im Kühlschrank.'),
+      O('o13', 'Wassermelone', '300 g', 90, 2, [['Wassermelone', 0.1]], [6, 7, 8, 9], ['In Spalten schneiden.'], 'Viel Wasser, wenig Kalorien – perfekt an heißen Tagen.'),
+      O('o14', 'Honigmelone', '250 g', 85, 1, [['Honigmelone', 0.25]], [6, 7, 8, 9], ['Kerne herauslöffeln, in Spalten schneiden.']),
+      O('o15', 'Nektarine', '1 Stück', 60, 1, [['Nektarine', 1]], [6, 7, 8, 9]),
+      O('o16', 'Pfirsich', '1 Stück', 55, 1, [['Pfirsich', 1]], [6, 7, 8, 9]),
+      O('o17', 'Pflaumen', '4 Stück', 70, 1, [['Pflaumen', 4]], [7, 8, 9, 10], ['Waschen, halbieren, entsteinen.']),
+      O('o18', 'Kirschen', '150 g', 95, 2, [['Kirschen', 150]], [6, 7]),
+      O('o19', 'Grapefruit', '½ Grapefruit', 55, 1, [['Grapefruit', 0.5]], [11, 12, 1, 2, 3, 4], ['Halbieren und mit einem Löffel auslöffeln.']),
+      O('o20', 'Granatapfel', '½ Granatapfel', 90, 2, [['Granatapfel', 0.5]], [10, 11, 12, 1], ['Halbieren, mit der Schnittfläche nach unten über eine Schüssel halten.', 'Mit einem Löffel kräftig auf die Schale klopfen, bis die Kerne herausfallen.']),
+      O('o21', 'Kaki', '1 Stück', 110, 1, [['Kaki', 1]], [10, 11, 12], ['Waschen und wie einen Apfel essen – reif ist sie besonders süß.']),
+      O('o22', 'Aprikosen', '3 Stück', 50, 1, [['Aprikosen', 3]], [6, 7, 8]),
+      R('r1', 'Karotten-Sticks', '2 Karotten', 50, 1, [['Karotten', 2]], ALL, ['Schälen und in Sticks schneiden.']),
+      R('r2', 'Gurken-Sticks', '½ Gurke', 20, 1, [['Gurke', 0.5]], ALL),
+      R('r3', 'Paprika-Streifen', '1 Paprika', 40, 1, [['Paprika', 1]], ALL, ['Entkernen und in Streifen schneiden.'], 'Rote Paprika ist die süßeste.'),
+      R('r4', 'Kohlrabi-Sticks', '½ Kohlrabi', 30, 2, [['Kohlrabi', 0.5]], [5, 6, 7, 8, 9, 10], ['Schälen und in Sticks schneiden.']),
+      R('r5', 'Kirschtomaten', '150 g', 30, 1, [['Kirschtomaten', 150]], ALL, ['Waschen, fertig.'], 'Eine Prise Salz macht sie noch aromatischer.'),
+      R('r6', 'Radieschen', '½ Bund', 15, 1, [['Radieschen', 0.5]], [4, 5, 6, 7, 8, 9], ['Grün und Wurzel abschneiden, waschen.']),
+      R('r7', 'Staudensellerie', '3 Stangen', 20, 1, [['Staudensellerie', 3]], ALL, ['Waschen, in fingerlange Stücke schneiden.'], 'Mit einem Klecks Frischkäse oder Erdnussbutter wird er zum Sattmacher.'),
+      R('r8', 'Zuckerschoten', '100 g', 40, 3, [['Zuckerschoten', 100]], [5, 6, 7, 8], ['Waschen und roh knabbern.']),
+      R('r9', 'Snack-Gurken', '2 Stück', 20, 1, [['Snack-Gurken', 2]], ALL, ['Waschen, fertig.']),
+      R('r10', 'Snack-Paprika', '4 Stück', 35, 1, [['Snack-Paprika', 4]], ALL, ['Waschen, fertig – im Ganzen knabbern.']),
+      R('r11', 'Blumenkohl-Röschen', '150 g', 35, 3, [['Blumenkohl', 0.25]], [6, 7, 8, 9, 10, 11], ['In kleine Röschen teilen.'], 'Roh überraschend nussig.'),
+      R('r12', 'Karotten-Apfel-Rohkost', '1 Schale', 95, 1, [['Karotten', 1], ['Apfel', 0.5], ['Zitrone', 0.25]], ALL, ['Karotte und Apfel grob raspeln.', 'Mit Zitronensaft und einer Prise Salz mischen.'], 'Schmeckt süß und knackig – auch gut zum Mitnehmen.'),
+      R('r13', 'Gemüse mit Kräuterquark', '1 Schale', 120, 11, [['Karotten', 1], ['Gurke', 0.25], ['Paprika', 0.5], ['Magerquark', 80], ['TK-Kräuter', 5]], ALL, ['Quark mit Kräutern, Salz und Pfeffer glatt rühren.', 'Gemüse in Sticks schneiden und eindippen.'], 'Mit Eiweiß – hält länger satt als Gemüse allein.')
+    ];
+  }
 
   // Übung: [id, Name, Muskel, Gerät, Typ, Steigerung kg]
   // Typ: w = Gewicht × Wdh. · b = Körpergewicht (+kg optional) · t = Sekunden · m = Minuten Cardio
@@ -504,6 +576,8 @@ window.APPDATA = (() => {
     ['shop', 'Voller Kühlschrank', 'Einkaufsliste komplett abgehakt', 'cart', s => s.shopDone >= 1],
     ['cook10', 'Küchenchef', '10 geplante Mahlzeiten gegessen', 'bowl', s => s.mealsDone >= 10],
     ['cook50', 'Meal-Prep-Profi', '50 geplante Mahlzeiten gegessen', 'bowl', s => s.mealsDone >= 50],
+    ['fresh25', 'Knackig', '25× Obst oder Rohkost nach Plan gegessen', 'leaf', s => s.freshDone >= 25],
+    ['fresh100', 'Vitamin-Profi', '100× Obst oder Rohkost nach Plan gegessen', 'leaf', s => s.freshDone >= 100],
     ['weigh', 'Ehrlich gewogen', 'Erstes Gewicht eingetragen', 'scale', s => s.weighed],
     ['kg5', 'Minus 5', '5 kg leichter als zum Start', 'scale', s => s.lost >= 5],
     ['kg10', 'Minus 10', '10 kg leichter als zum Start', 'trophy', s => s.lost >= 10],
@@ -527,5 +601,8 @@ window.APPDATA = (() => {
 
   const triggers = ['Stress', 'Langeweile', 'Müde', 'Hunger', 'Belohnung', 'Gewohnheit / TV', 'Frust', 'Gesellschaft'];
 
-  return { cats, ing, recipes, exercises, programs, badges, levels, sos, triggers };
+  // Obst & Rohkost, solange noch keine Lieblinge gewählt sind
+  const freshDef = ['o1', 'o3', 'r1', 'o5', 'r3', 'r2'];
+
+  return { cats, ing, recipes, exercises, programs, badges, levels, sos, triggers, freshDef };
 })();

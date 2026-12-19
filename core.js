@@ -13,6 +13,8 @@ const fmtIn = v => (v === '' || v == null ? '' : String(v).replace('.', ','));
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const rng = seed => { let s = (seed >>> 0) || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); };
 const pickN = (a, n) => [...a].sort(() => Math.random() - 0.5).slice(0, n);
+// Zufällige ID aus Kleinbuchstaben und Ziffern
+const rid = (n = 10) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => (b % 36).toString(36)).join(''); };
 
 const IC = {
   home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
@@ -81,87 +83,75 @@ const hms = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); if (m < 1) return 'gerade eben'; if (m < 60) return `vor ${m} Min.`; const h = Math.round(m / 60); if (h < 24) return `vor ${h} Std.`; if (h < 48) return 'gestern'; return dshort(new Date(t)); };
 const weekLabel = wk => { const a = parseYmd(wk), b = addDays(a, 6); return `KW ${isoWeek(a)} · ${a.getMonth() === b.getMonth() ? a.getDate() + '.' : dshort(a)}–${dshort(b)}`; };
 
-const SLOTS = ['f', 'm', 'a', 's'];
-const SLOTN = { f: 'Früh', m: 'Mittag', a: 'Abend', s: 'Snack' };
-const SLOTL = { f: 'Frühstück', m: 'Mittagessen', a: 'Abendessen', s: 'Snack' };
-const TYPEL = { f: 'Frühstück', h: 'Hauptgericht', s: 'Snack' };
+// Mahlzeiten im Tagesverlauf. v, n, e = feste Obst- und Rohkost-Snacks um 10, 16 und 20 Uhr
+const SLOTS = ['f', 'v', 'm', 'n', 'a', 'e', 's'];
+const BASE_SLOTS = ['f', 'm', 'a', 's'];
+const FRESH = ['v', 'n', 'e'];
+const SLOTN = { f: 'Früh', v: '10 Uhr', m: 'Mittag', n: '16 Uhr', a: 'Abend', e: '20 Uhr', s: 'Snack' };
+const SLOTL = { f: 'Frühstück', v: 'Snack um 10 Uhr', m: 'Mittagessen', n: 'Snack um 16 Uhr', a: 'Abendessen', e: 'Snack um 20 Uhr', s: 'Snack' };
+const TYPEL = { f: 'Frühstück', h: 'Hauptgericht', s: 'Snack', o: 'Obst & Rohkost' };
+const slotType = sl => (sl === 'm' || sl === 'a' ? 'h' : FRESH.includes(sl) ? 'o' : sl);
+const freshOn = c => [[], ['n'], ['v', 'n'], ['v', 'n', 'e']][Math.max(0, Math.min(3, Math.round(+c.freshN || 0)))];
+const slotsOn = c => SLOTS.filter(s => (FRESH.includes(s) ? freshOn(c).includes(s) : c.slots[s]));
 const MUSCLES = ['Brust', 'Rücken', 'Beine', 'Po', 'Schultern', 'Bizeps', 'Trizeps', 'Core', 'Ganzkörper', 'Cardio'];
 
 // Zustand
 const S = {
-  docs: {}, ready: false, mode: 'wait', me: null,
-  members: {}, kudos: {}, names: {}, memLoaded: false,
+  docs: {}, ready: false,
   view: 'heute', weekOff: 0, rxF: 'alle', rxQ: '', lb: 'wo', exQ: '', exM: '',
   active: null, rest: null, sheet: null, pick: null, pe: null,
   ob: { sweets: 4, goal: 3, persons: 1, diet: 'alles', why: '' },
   pendingRender: false, prev: null
 };
 
-const DEF = { persons: 1, diet: 'alles', meatMax: 2, shopDays: 7, slots: { f: true, m: true, a: true, s: true }, lunchRest: true, goal: 3, days: [0, 2, 4], prog: 'gk3', rest: 90, sweetStart: 4, sweetTarget: 1, sweetFrom: null, why: '', startW: null, goalW: null, share: { on: true, sugar: true, weight: false }, nick: '', fav: [], no: [], onboarded: false };
+const DEF = { persons: 1, diet: 'alles', meatMax: 2, freshN: 2, shopDays: 7, slots: { f: true, m: true, a: true, s: true }, lunchRest: true, goal: 3, days: [0, 2, 4], prog: 'gk3', rest: 90, sweetStart: 4, sweetTarget: 1, sweetFrom: null, why: '', startW: null, goalW: null, share: { on: true, sugar: true, weight: false }, nick: '', fav: [], no: [], onboarded: false };
 function cfg() {
   const s = S.docs.settings || {};
   return { ...DEF, ...s, slots: { ...DEF.slots, ...(s.slots || {}) }, share: { ...DEF.share, ...(s.share || {}) }, fav: [...(s.fav || [])], no: [...(s.no || [])], days: [...(s.days || DEF.days)] };
 }
 function guard() {
   if (S.ready) return true;
-  toast(S.mode === 'wait' ? 'Einen Moment – deine Daten laden noch.' : 'Gerade kann nichts gespeichert werden.');
+  toast('Einen Moment – deine Daten laden noch.');
   return false;
 }
-function setCfg(patch) {
+// Diese Einstellungen gelten für den ganzen Haushalt und reisen im Familien-Link mit
+const HH_KEYS = ['persons', 'slots', 'lunchRest', 'diet', 'meatMax', 'freshN'];
+function setCfg(patch, opt = {}) {
   if (!guard()) return;
   const s = { ...(clone(S.docs.settings) || {}), ...patch };
+  if (!opt.keepHh && Object.keys(patch).some(k => HH_KEYS.includes(k))) s.hhT = Date.now();
   delete s.u;
   put('settings', s);
 }
 
-// Speicher: privat unter data/users/<id>/, geteilt unter members/ und kudos/
-let db = null, userCap = null;
+// Speicher: alles bleibt im Browser (localStorage), Schreiben leicht verzögert gebündelt
 const LS = 'comeback:v1:';
-const timers = {}, latest = {}, chains = {}, lastSent = {};
+const timers = {}, latest = {};
+let storeWarned = false;
 function put(id, data) {
   const d = { ...data, u: Date.now() };
   S.docs[id] = d;
-  queue('p:' + id, d);
+  queue(id, d);
   changed();
 }
-function del(id) { delete S.docs[id]; queue('p:' + id, null); changed(); }
-function queue(key, data, delay = 500) {
-  latest[key] = data;
-  clearTimeout(timers[key]);
-  timers[key] = setTimeout(() => {
-    delete timers[key];
-    chains[key] = (chains[key] || Promise.resolve()).then(() => write(key)).catch(writeErr);
-  }, delay);
+function del(id) { delete S.docs[id]; queue(id, null); changed(); }
+function queue(id, data, delay = 400) {
+  latest[id] = data;
+  clearTimeout(timers[id]);
+  timers[id] = setTimeout(() => { delete timers[id]; write(id); }, delay);
 }
-async function write(key, retry = true) {
-  const data = latest[key], js = JSON.stringify(data);
-  if (lastSent[key] === js) return;
+function write(id) {
+  const data = latest[id];
   try {
-    if (key.startsWith('p:')) {
-      const id = key.slice(2);
-      if (S.mode === 'db') {
-        const ref = db.doc(`data/users/${S.me}/${id}`);
-        if (data === null) await ref.delete(); else await ref.set(data);
-      } else if (S.mode === 'local') {
-        try { if (data === null) localStorage.removeItem(LS + id); else localStorage.setItem(LS + id, js); } catch (e) { /* kein Speicher */ }
-      } else return;
-    } else if (S.mode === 'db') {
-      const ref = db.doc(key.slice(2));
-      if (data === null) await ref.delete(); else await ref.set(data);
-    }
-    lastSent[key] = js;
+    if (data === null) localStorage.removeItem(LS + id); else localStorage.setItem(LS + id, JSON.stringify(data));
+    storeWarned = false;
   } catch (e) {
-    if (retry && e && e.code === 'unavailable') { await new Promise(r => setTimeout(r, 600 + Math.random() * 900)); return write(key, false); }
-    throw e;
+    if (!storeWarned) toast('Speichern hat nicht geklappt – der Speicher ist voll oder im privaten Modus gesperrt.');
+    storeWarned = true;
   }
 }
-function writeErr(e) {
-  const c = e && e.code;
-  if (c === 'quota_exceeded') toast('Der Speicher ist voll – neue Einträge können gerade nicht gesichert werden.');
-  else if (c === 'invalid_argument') toast('Speichern nicht möglich – du hast hier vermutlich nur Leserechte.');
-  else toast('Speichern hat nicht geklappt. Bei der nächsten Änderung versuche ich es erneut.');
-  console.warn(e);
-}
+// Vor dem Schließen alles sofort sichern
+function flushAll() { for (const id of Object.keys(timers)) { clearTimeout(timers[id]); delete timers[id]; write(id); } }
 
 // Ein Tag lebt in einem Monats-Dokument m-YYYY-MM
 const dayE = ds => S.docs['m-' + ds.slice(0, 7)]?.d?.[ds.slice(8)];
@@ -229,7 +219,7 @@ let memo = null;
 function stats() {
   if (memo) return memo;
   const c = cfg(), now = new Date(), tk = ymd(now), wkNow = weekKey(now);
-  const st = { xp: 0, wo: 0, prs: 0, maxVol: 0, early: false, late: false, sfDays: 0, sfRun: 0, sfRunNow: 0, budgetWeeks: 0, craveWon: 0, shopDone: 0, mealsDone: 0, weighed: false, lost: 0, kudosGiven: 0, goalWeeks: 0, bestStreak: 0, streak: 0, weeks: {}, recent: [], wos: [], weights: [], best: {}, hist: {}, woDays: {}, trig: {}, hours: {}, days: {} };
+  const st = { xp: 0, wo: 0, prs: 0, maxVol: 0, early: false, late: false, sfDays: 0, sfRun: 0, sfRunNow: 0, budgetWeeks: 0, craveWon: 0, shopDone: 0, mealsDone: 0, freshDone: 0, weighed: false, lost: 0, kudosGiven: 0, goalWeeks: 0, bestStreak: 0, streak: 0, weeks: {}, recent: [], wos: [], weights: [], best: {}, hist: {}, woDays: {}, trig: {}, hours: {}, days: {} };
   const W = k => st.weeks[k] || (st.weeks[k] = { wo: 0, vol: 0, xp: 0, sf: 0, sw: 0, logged: 0, crave: 0, sets: {} });
 
   for (const [id, d] of Object.entries(S.docs)) if (id.startsWith('wo-') && d && d.d && Array.isArray(d.ex)) st.wos.push(d);
@@ -270,14 +260,18 @@ function stats() {
   }
   st.sfRunNow = prev === ymd(addDays(now, -1)) ? run : 0;
 
-  // Einkauf: höchstens einmal 50 XP pro Woche (alte Wochenlisten und neue Tageslisten zusammen)
-  const shopWeeks = new Set((Array.isArray(S.docs.shop?.dw) ? S.docs.shop.dw : []).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)));
+  // Mahlzeiten nach Plan: 10 XP, Obst & Rohkost 5 XP
   for (const [id, w] of Object.entries(S.docs)) if (id.startsWith('w-') && w) {
-    const n = Object.values(w.done || {}).filter(Boolean).length, x = W(id.slice(2));
-    st.mealsDone += n; st.xp += 10 * n; x.xp += 10 * n;
-    if (w.shopDone) shopWeeks.add(id.slice(2));
+    const x = W(id.slice(2));
+    for (const [k, v] of Object.entries(w.done || {})) {
+      if (!v) continue;
+      const fr = FRESH.includes(k[1]), xp = fr ? 5 : 10;
+      if (fr) st.freshDone++; else st.mealsDone++;
+      st.xp += xp; x.xp += xp;
+    }
   }
-  for (const k of shopWeeks) { st.shopDone++; st.xp += 50; W(k).xp += 50; }
+  // Einkauf: höchstens einmal 50 XP pro Woche
+  for (const k of new Set((Array.isArray(S.docs.shop?.dw) ? S.docs.shop.dw : []).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)))) { st.shopDone++; st.xp += 50; W(k).xp += 50; }
   for (const [k, x] of Object.entries(st.weeks)) if (k < wkNow && x.logged >= 5 && x.sw <= budgetFor(k)) { st.budgetWeeks++; st.xp += 100; x.xp += 100; }
 
   if (st.wos.length) {
@@ -295,7 +289,7 @@ function stats() {
     st.curW = st.weights[st.weights.length - 1][1];
     st.lost = st.startW - st.curW;
   }
-  st.kudosGiven = Object.keys(S.kudos[S.me]?.to || {}).length + Object.keys(S.docs.crew?.fl || {}).length;
+  st.kudosGiven = Object.keys(S.docs.crew?.fl || {}).length;
   st.level = levelOf(st.xp);
   st.badges = D.badges.filter(b => { try { return !!b.test(st); } catch (e) { return false; } }).map(b => b.id);
   st.recent.sort((a, b) => b.t - a.t);

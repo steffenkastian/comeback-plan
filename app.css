@@ -52,8 +52,6 @@ img,svg{max-width:100%}
 .brand svg{width:28px;height:28px}
 .lvl-chip{display:flex;align-items:center;gap:8px;background:var(--card2);border:0;color:var(--ink);border-radius:99px;padding:5px 14px 5px 5px;min-height:40px;font-weight:600;font-size:14px}
 .lvl-chip b{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font:700 14px/1 var(--f)}
-.sync{width:8px;height:8px;border-radius:50%;background:var(--line)}
-.sync.ok{background:#2fbf71}.sync.local{background:#f0b429}
 .tabs{display:flex;gap:2px}
 .tabs a{display:flex;align-items:center;gap:8px;padding:0 16px;min-height:40px;border-radius:99px;color:var(--mut);text-decoration:none;font-weight:600;font-size:15px}
 .tabs a:hover{color:var(--ink)}
@@ -277,6 +275,26 @@ details.vorrat summary{min-height:48px;display:flex;align-items:center;font-weig
 .shopctl .counter .ib{background:rgba(255,255,255,.12);width:44px;height:44px}
 .shopctl .counter .ib:disabled{opacity:.35;cursor:default}
 .shopctl .chips{padding-bottom:4px}
+
+/* Obst & Rohkost */
+.freshsum{flex:1 1 240px;font-size:15px;color:rgba(255,255,255,.85)}
+.freshsum b{color:#fff}
+.meal.fr .slot{color:var(--leaf)}
+.chip.season{border-color:var(--leaf);box-shadow:inset 0 0 0 1px var(--leaf)}
+.chip.season[aria-pressed=true]{border-color:var(--ink)}
+
+/* Gemeinsam planen */
+.fambar{gap:10px 14px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.07)}
+.fambar .mut{color:rgba(255,255,255,.75)}
+.fambar .fam-t{flex:1 1 220px;line-height:1.35}
+.fambar .ib{color:#fff;background:rgba(255,255,255,.08)}
+.fambar .ib .i{stroke-width:3.4}
+.avs{display:flex;flex:none}
+.avs .av{width:34px;height:34px;font-size:14px;box-shadow:0 0 0 2px var(--hero1)}
+.avs .av + .av{margin-left:-8px}
+.ticks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ticks li{display:flex;gap:10px;align-items:flex-start;font-weight:600}
+.ticks .i{color:var(--leaf);flex:none;margin-top:2px}
 
 /* Ich */
 .badges{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(148px,1fr))}

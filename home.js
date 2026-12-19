@@ -40,7 +40,6 @@ V.heute = () => {
     ${todayMealsCard()}
     ${weekCard()}
     ${c.why ? `<div class="card"><h3>Mein Warum</h3><p class="why">${esc(c.why)}</p></div>` : ''}
-    ${crewTeaser()}
     ${crewNudge()}
   </div></section>`;
 };
@@ -92,7 +91,7 @@ function sweetsCard(budget, used) {
 
 function todayMealsCard() {
   const c = cfg(), now = new Date(), wk = weekKey(now), d = dow(now), meals = weekMeals(wk);
-  const rows = SLOTS.filter(s => c.slots[s]).map(s => mealRow(wk, d, s, meals, true)).join('');
+  const rows = slotsOn(c).map(s => mealRow(wk, d, s, meals, true)).join('');
   return `<div class="card"><div class="row"><h3>Essen heute</h3><span class="sp"></span><a class="btn ghost" href="#essen">Wochenplan</a></div><div>${rows || '<p class="mut">Keine Mahlzeiten geplant.</p>'}</div><a class="btn blue" href="#einkauf">${ic('cart')} Einkaufsliste</a></div>`;
 }
 
@@ -117,7 +116,7 @@ function daySheet(ds) {
 }
 
 function sosSheet() {
-  const c = cfg(), now = new Date(), r = RX[resolveMeal(weekMeals(weekKey(now)), dow(now), 's')];
+  const c = cfg(), r = nextSnack();
   const C = 2 * Math.PI * 52;
   return `<div class="sheet-head"><h2>Heißhunger? Kurz durchatmen.</h2>${closeBtn()}</div>
    ${c.why ? `<p class="why">${esc(c.why)}</p>` : ''}
@@ -134,28 +133,6 @@ function sosSheet() {
 // Crew
 const AVC = ['#e8401f', '#0f8f4f', '#6a3de8', '#0077b6', '#c2185b', '#8a6200', '#00796b', '#5d4037'];
 const avc = id => AVC[hash(String(id)) % AVC.length];
-const nm = id => (id === S.me ? 'Du' : S.names[id] || String(S.members[id]?.nick || '').slice(0, 24) || 'Crew-Mitglied');
-const av = id => { const n = id === S.me ? S.names[id] || cfg().nick || 'Du' : nm(id); return `<span class="av" style="background:${avc(id)}">${esc(n.trim().charAt(0).toUpperCase() || '?')}</span>`; };
-
-function feedItems() {
-  const out = [];
-  for (const [id, m] of Object.entries(S.members)) for (const it of Array.isArray(m?.recent) ? m.recent.slice(0, 20) : []) if (it && typeof it.t === 'number' && it.i) out.push({ ...it, m: id });
-  return out.sort((a, b) => b.t - a.t).slice(0, 40);
-}
-function postHtml(p) {
-  const key = p.m + '|' + p.i, n = Object.values(S.kudos).filter(k => k?.to?.[key]).length, mine = !!S.kudos[S.me]?.to?.[key], own = p.m === S.me;
-  const who = `<b>${esc(nm(p.m))}</b>`;
-  const what = p.k === 'wo' ? `${who} ${own ? 'hast' : 'hat'} <b>${esc(p.a)}</b> trainiert` : `${who}: ${esc(p.a)}`;
-  const sub = p.k === 'wo' ? `<span class="mut small">${esc(p.b || '')}</span>${Array.isArray(p.pr) && p.pr.length ? `<br><span class="sug">${ic('star', 'sm')} Rekord: ${p.pr.map(esc).join(', ')}</span>` : ''}` : '';
-  const fire = own ? (n ? `<span class="mut small">${ic('flame', 'sm')} ${n}</span>` : '') : `<button class="fire ${mine ? 'on' : ''}" data-act="fire" data-m="${esc(p.m)}" data-i="${esc(p.i)}" aria-pressed="${mine}">${ic('flame', 'sm')} ${n || 'Feuer geben'}</button>`;
-  return `<div class="post">${av(p.m)}<div class="body"><div>${what}</div>${sub}<div class="row" style="margin-top:6px"><span class="mut small">${ago(p.t)}</span><span class="sp"></span>${fire}</div></div></div>`;
-}
-function crewTeaser() {
-  if (S.mode !== 'db') return '';
-  const posts = feedItems().slice(0, 3);
-  return `<div class="card"><div class="row"><h3>Crew</h3><span class="sp"></span><a class="btn ghost" href="#crew">Alle ansehen</a></div>${posts.length ? `<div class="feed">${posts.map(postHtml).join('')}</div>` : '<p class="mut">Noch keine Aktivitäten. Lade Freunde ein, dann seht ihr gegenseitig eure Trainings.</p>'}</div>`;
-}
-
 const CH = [
   { k: 'wo', t: n => `Gemeinsam ${fmt(n, 0)} Trainings`, target: ms => ms.reduce((a, m) => a + (+m?.goal || 3), 0) },
   { k: 'sf', t: n => `Gemeinsam ${fmt(n, 0)} süßfreie Tage`, target: ms => ms.length * 4 },
@@ -163,82 +140,7 @@ const CH = [
 ];
 const LB = [['wo', 'Trainings'], ['vol', 'Volumen'], ['sf', 'Süßfrei'], ['xpw', 'XP'], ['streak', 'Serie']];
 
-V.crew = () => {
-  if (S.mode !== 'db' && linkCrew()) return crewLocalView();
-  if (S.mode !== 'db') {
-    const wos = stats().wos.slice(-6).reverse();
-    return `<section class="band"><div class="wrap stack"><h1>Crew</h1><p class="mut">Zusammen trainieren und sich gegenseitig anfeuern.</p></div></section>
-    <section class="sec"><div class="wrap grid" style="align-items:start">
-      <div class="card"><h3>Trainings mit Freunden teilen</h3><p class="mut">${S.mode === 'wait' ? 'Deine Daten laden noch …' : 'In dieser Version bleiben alle Daten auf deinem Gerät. Teile deine Trainings als Nachricht, zum Beispiel in eurer WhatsApp-Gruppe – das motiviert genauso.'}</p>
-        ${wos.length ? `<div>${wos.map(w => `<div class="hist"><span style="flex:1"><b>${esc(w.name)}</b><br><span class="mut small">${dshort(parseYmd(w.d))} · ${w.n} Sätze · ${fmt(w.vol, 0)} kg</span></span><button class="btn ghost" data-act="wo-share" data-id="${esc(w.id)}">${ic('copy')} Teilen</button></div>`).join('')}</div>` : '<div class="empty"><b>Noch kein Training.</b><p class="mut">Nach deinem ersten Training kannst du es hier mit einem Tipp teilen.</p></div>'}</div>
-      <div class="card"><h3>Ideen für eure Gruppe</h3><ol class="steps"><li>Jeden Sonntag teilt jeder seine Wochen-Serie.</li><li>Wer das Wochenziel verpasst, bringt beim nächsten Treffen Obst mit.</li><li>Gemeinsames Ziel setzen: zusammen 30 Trainings im Monat.</li></ol></div>
-    </div></section>`;
-  }
-  const c = cfg(), wk = weekKey(new Date()), ids = Object.keys(S.members), ms = ids.map(id => S.members[id]);
-  const val = (m, k) => (m && m.wk === wk ? +m[k] || 0 : 0);
-  const ch = CH[isoWeek(new Date()) % CH.length], target = Math.max(1, ch.target(ms)), sum = ms.reduce((a, m) => a + val(m, ch.k), 0);
-  const seg = ids.map(id => { const v = val(S.members[id], ch.k); return v ? `<i style="width:${Math.min(100, (v / target) * 100)}%;background:${avc(id)};border-radius:0"></i>` : ''; }).join('');
-  const feed = feedItems();
-  return `<section class="band"><div class="wrap stack" style="gap:14px">
-    <h1>Deine Crew</h1>
-    <p class="mut">${ids.length} ${ids.length === 1 ? 'Mitglied' : 'Mitglieder'} · Wochen-Challenge bis Sonntag${c.share.on ? '' : ' · Du teilst gerade nichts: Du siehst die Crew, sie dich nicht.'}</p>
-    <div class="row" style="align-items:end"><h2 style="flex:1">${ch.t(target)}</h2><span class="num" style="font-size:44px">${fmt(sum, 0)}/${fmt(target, 0)}</span></div>
-    <div class="bar" style="height:16px;display:flex">${seg}</div>
-    <div class="row small">${ids.map(id => `<span class="row nw" style="gap:6px"><span style="width:12px;height:12px;border-radius:50%;background:${avc(id)}"></span>${esc(nm(id))}: ${fmt(val(S.members[id], ch.k), 0)}</span>`).join('')}</div>
-  </div></section>
-  <section class="sec"><div class="wrap grid" style="align-items:start">
-    <div class="card"><h3>Rangliste dieser Woche</h3><div class="chips">${LB.map(([k, l]) => `<button class="chip" data-act="lb" data-k="${k}" aria-pressed="${S.lb === k}">${l}</button>`).join('')}</div><div class="lb">${lbRows(wk)}</div></div>
-    <div class="card"><h3>Feed</h3>${feed.length ? `<div class="feed">${feed.map(postHtml).join('')}</div>` : '<p class="mut">Noch nichts los. Das erste Training im Feed könnte deins sein.</p>'}</div>
-    <div class="card"><h3>Deine Woche als Bild</h3><p class="mut">Trainings, süßfreie Tage und Serie auf einer Karte – für die Instagram-Story oder eure Gruppe.</p><div><button class="btn hot" data-act="crew-card">${ic('image')} Bild erstellen</button></div></div>
-    ${inviteCard(c)}
-  </div></section>`;
-};
-function lbRows(wk) {
-  const k = S.lb, unit = { wo: '', vol: ' kg', sf: ' T.', xpw: ' XP', streak: ' Wo.' }[k];
-  const rows = Object.entries(S.members).filter(([, m]) => !(k === 'sf' && m?.sf == null))
-    .map(([id, m]) => [id, k === 'streak' ? +m?.streak || 0 : m?.wk === wk ? +m?.[k] || 0 : 0, m]).sort((a, b) => b[1] - a[1]);
-  const max = Math.max(1, ...rows.map(r => r[1]));
-  return rows.map(([id, v, m], i) => `<div class="r"><span class="pos">${i + 1}</span>${av(id)}<div><b>${esc(nm(id))}</b>${+m?.lvl ? `<span class="mut small"> · Level ${fmt(m.lvl, 0)}</span>` : ''}${+m?.lost > 0 ? `<span class="mut small"> · −${fmt(m.lost)} kg</span>` : ''}<div class="bar ${id === S.me ? 'hot' : ''}"><i style="width:${(v / max) * 100}%"></i></div></div><b class="num" style="font-size:22px">${fmt(v, 0)}${unit}</b></div>`).join('') || '<p class="mut">Noch keine Daten.</p>';
-}
-function inviteCard(c) {
-  return `<div class="card"><h3>Freunde einladen</h3>
-  <ol class="steps"><li>Öffne diese App in Claude und tippe auf <b>Teilen</b>.</li><li>Lade deine Freunde per E-Mail als <b>Bearbeiter</b> ein – nur so können sie eigene Daten speichern. Sie brauchen ein Claude-Konto.</li><li>Jeder hat seinen eigenen Plan. In der Crew erscheinen nur Trainings, Serie, Level und – wenn freigegeben – süßfreie Tage und abgenommene Kilos.</li></ol>
-  <div class="stack"><b>Was ich teile</b>
-   <label class="check"><input type="checkbox" id="shOn" data-share="on" ${c.share.on ? 'checked' : ''}> Mich in der Crew zeigen</label>
-   <label class="check"><input type="checkbox" id="shSugar" data-share="sugar" ${c.share.sugar ? 'checked' : ''}> Süßfreie Tage zeigen</label>
-   <label class="check"><input type="checkbox" id="shWeight" data-share="weight" ${c.share.weight ? 'checked' : ''}> Abgenommene Kilos zeigen</label>
-   <label class="f">Spitzname (falls dein Name nicht angezeigt wird)<input id="set-nick" data-set="nick" value="${esc(c.nick)}" maxlength="24" placeholder="z. B. Turner"></label>
-  </div><p class="mut small">Essensplan, Einkaufsliste, Gewicht und Süßigkeiten-Zahlen bleiben immer privat.</p></div>`;
-}
-
-// Eigenes Crew-Dokument aktuell halten
-let memTimer = null;
-function scheduleMember() { if (S.mode !== 'db' || !S.ready) return; clearTimeout(memTimer); memTimer = setTimeout(syncMember, 2500); }
-function syncMember() {
-  if (!S.memLoaded) return scheduleMember();
-  const c = cfg(), st = stats(), key = 's:members/' + S.me;
-  if (!c.share.on || (!c.onboarded && !st.wo)) { if (S.members[S.me]) queue(key, null, 0); return; }
-  const ws = st.weeks[weekKey(new Date())] || {};
-  const m = { wk: weekKey(new Date()), goal: c.goal, wo: ws.wo || 0, vol: Math.round(ws.vol || 0), xpw: ws.xp || 0, streak: st.streak, lvl: st.level, xp: st.xp, total: st.wo,
-    sf: c.share.sugar ? ws.sf || 0 : null, lost: c.share.weight && st.lost > 0 ? Math.round(st.lost * 10) / 10 : null,
-    nick: String(c.nick || '').slice(0, 24), recent: st.recent.filter(r => r.k !== 'sf' || c.share.sugar).slice(0, 12) };
-  m.h = hash(JSON.stringify(m));
-  if (S.members[S.me]?.h === m.h) return;
-  m.u = Date.now();
-  S.members[S.me] = m;
-  queue(key, m, 0);
-}
-function fire(mid, iid) {
-  if (!guard() || S.mode !== 'db') return;
-  const key = mid + '|' + iid, mine = clone(S.kudos[S.me]) || {};
-  mine.to = mine.to || {};
-  if (mine.to[key]) delete mine.to[key]; else mine.to[key] = Date.now();
-  const ks = Object.keys(mine.to);
-  if (ks.length > 400) ks.sort((a, b) => mine.to[a] - mine.to[b]).slice(0, ks.length - 300).forEach(k => delete mine.to[k]);
-  S.kudos[S.me] = mine;
-  queue('s:kudos/' + S.me, mine, 300);
-  changed();
-}
+V.crew = () => crewLocalView();
 
 // Ich
 V.ich = () => {
@@ -253,7 +155,7 @@ V.ich = () => {
      <div class="hs"><span class="num">${st.mealsDone}</span>Mahlzeiten nach Plan</div>
      <div class="hs"><span class="num">${st.bestStreak}</span>beste Serie (Wochen)</div>
    </div>
-   <p class="mut small">XP gibt's für: Training 100 (+3 pro Satz, +50 pro Rekord) · Wochenziel 50 · süßfreier Tag 30 · Heißhunger überstanden 25 · Mahlzeit nach Plan 10 · Einkauf erledigt 50 · Süß-Budget einer Woche gehalten 100.</p>
+   <p class="mut small">XP gibt's für: Training 100 (+3 pro Satz, +50 pro Rekord) · Wochenziel 50 · süßfreier Tag 30 · Heißhunger überstanden 25 · Mahlzeit nach Plan 10 · Obst & Rohkost 5 · Einkauf erledigt 50 · Süß-Budget einer Woche gehalten 100.</p>
   </div></section>
   <section class="sec"><div class="wrap stack" style="gap:16px">
    <div class="card"><div class="row"><h3>Abzeichen</h3><span class="sp mut">${st.badges.length} von ${D.badges.length}</span></div><div class="badges">${D.badges.map(b => { const on = st.badges.includes(b.id); return `<div class="badge ${on ? '' : 'lock'}"><span class="medal">${ic(on ? b.ic : 'lock', 'lg')}</span><b>${b.n}</b><small>${b.d}</small></div>`; }).join('')}</div></div>
@@ -299,11 +201,12 @@ function settingsCard(c) {
   const sel = (k, opts) => `<select id="set-${k}" data-set="${k}">${opts.map(([v, l]) => `<option value="${v}" ${String(c[k]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   return `<div class="card"><h2>Einstellungen</h2><div class="settings">
    <div class="stack"><h3>Essen</h3>
-    <label class="f">Personen im Haushalt${sel('persons', [[1, '1 Person'], [2, '2 Personen'], [3, '3 Personen'], [4, '4 Personen']])}</label>
+    <label class="f">Personen im Haushalt${sel('persons', [1, 2, 3, 4, 5, 6].map(n => [n, n === 1 ? '1 Person' : n + ' Personen']))}</label>
     <label class="f">Ernährung${sel('diet', DIETS)}</label>
     ${c.diet === 'weniger' ? `<label class="f">Fleischgerichte pro Woche höchstens${sel('meatMax', [0, 1, 2, 3, 4].map(n => [n, n + '×']))}</label>` : ''}
     <label class="f">Einkaufsliste standardmäßig für${sel('shopDays', [[3, '3 Tage'], [4, '4 Tage'], [5, '5 Tage'], [7, '7 Tage'], [10, '10 Tage'], [14, '14 Tage']])}</label>
-    <div class="f">Mahlzeiten planen${SLOTS.map(s => `<label class="check"><input type="checkbox" id="slot-${s}" data-slot="${s}" ${c.slots[s] ? 'checked' : ''}> ${SLOTL[s]}</label>`).join('')}</div>
+    <div class="f">Obst & Rohkost am Tag${sel('freshN', [[0, 'Keine festen Snacks'], [1, '1× (16 Uhr)'], [2, '2× (10 + 16 Uhr)'], [3, '3× (10, 16 + 20 Uhr)']])}<button class="btn ghost" data-act="fresh">${ic('leaf')} Lieblinge wählen</button></div>
+    <div class="f">Mahlzeiten planen${BASE_SLOTS.map(s => `<label class="check"><input type="checkbox" id="slot-${s}" data-slot="${s}" ${c.slots[s] ? 'checked' : ''}> ${SLOTL[s]}</label>`).join('')}</div>
     <label class="check"><input type="checkbox" id="set-lunchRest" data-set="lunchRest" ${c.lunchRest ? 'checked' : ''}> Abends doppelt kochen, mittags gibt's den Rest</label>
    </div>
    <div class="stack"><h3>Training</h3>
@@ -321,5 +224,5 @@ function settingsCard(c) {
     <label class="f">Mein Warum<textarea id="set-why" data-set="why" maxlength="200" placeholder="z. B. Ich will mich wieder so stark fühlen wie früher.">${esc(c.why)}</textarea></label>
    </div>
   </div>
-  <div class="row"><button class="btn ghost" data-act="export">${ic('copy')} Daten sichern (als Text kopieren)</button><button class="btn ghost" data-act="import">Daten importieren</button>${S.standalone ? `<button class="btn ghost" data-act="remind">${ic('bell')} Erinnerungen</button>` : ''}<button class="btn ghost" data-act="privacy">${ic('info')} Datenschutz & Hinweise</button><span class="mut small">${S.mode === 'db' ? 'Gespeichert in deinem Claude-Konto, privat.' : S.mode === 'local' ? 'Gespeichert nur auf diesem Gerät – sichere deine Daten ab und zu.' : 'Lädt …'}</span></div></div>`;
+  <div class="row"><button class="btn ghost" data-act="export">${ic('copy')} Daten sichern (als Text kopieren)</button><button class="btn ghost" data-act="import">Daten importieren</button><button class="btn ghost" data-act="remind">${ic('bell')} Erinnerungen</button><button class="btn ghost" data-act="privacy">${ic('info')} Datenschutz & Hinweise</button><span class="mut small">Gespeichert nur auf diesem Gerät – sichere deine Daten ab und zu.</span></div></div>`;
 }

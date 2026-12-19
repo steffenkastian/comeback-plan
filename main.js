@@ -11,8 +11,6 @@ function render() {
   const nav = VIEWS.map(([v, l, i]) => `<a href="#${v}" ${cur === v ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`).join('');
   $('#tabsTop').innerHTML = nav; $('#tabsBottom').innerHTML = nav;
   $('#lvlChip').innerHTML = `<b>${st.level}</b><span>${esc(levelTitle(st.level))}</span>`;
-  $('#sync').className = 'sync ' + (S.mode === 'db' && S.ready ? 'ok' : S.mode === 'local' ? 'local' : '');
-  $('#sync').title = S.mode === 'db' && S.ready ? 'Gespeichert in deinem Konto' : S.mode === 'local' ? 'Nur in diesem Browser gespeichert' : 'Lädt …';
   const main = $('#main');
   try { main.innerHTML = (V[S.view] || V.heute)(); }
   catch (e) { console.error(e); main.innerHTML = `<div class="wrap sec"><div class="empty"><b>Diese Ansicht konnte nicht geladen werden.</b><a class="btn" href="#heute">Zurück zu Heute</a></div></div>`; }
@@ -25,7 +23,6 @@ function go(v) { if (location.hash !== '#' + v) location.hash = v; else { S.view
 function changed(remote) {
   memo = null;
   if (S.ready) celebrate();
-  scheduleMember();
   if (remote && (typingIn('#main') || typingIn('#sheet'))) { S.pendingRender = true; return; }
   render();
 }
@@ -63,7 +60,7 @@ function confetti() {
   setTimeout(() => box.remove(), 2400);
 }
 async function shareOrCopy(txt) {
-  if (S.standalone && navigator.share) { try { await navigator.share({ text: txt }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  if (navigator.share) { try { await navigator.share({ text: txt }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   copyText(txt);
 }
 async function copyText(txt) {
@@ -98,46 +95,49 @@ const ACT = {
     const wk = curWeek(), id = 'w-' + wk, prev = clone(S.docs[id]);
     const from = wk === weekKey(new Date()) ? dow(new Date()) : 0, fresh = genWeek(wk, Date.now(), { meals: weekMeals(wk), from });
     if (!guard()) return;
-    editWeek(wk, w => { for (const k of Object.keys(fresh)) if (+k[0] >= from) { w.meals[k] = fresh[k]; if (w.done) delete w.done[k]; } });
+    editWeek(wk, w => { for (const [k, id] of Object.entries(fresh)) if (+k[0] >= from) setMeal(w, k, id); });
     toast(`Neue Vorschläge ab ${from ? 'heute' : 'Montag'}.`, { label: 'Rückgängig', fn: () => { if (prev) { delete prev.u; put(id, prev); } else del(id); } });
   },
   swap: d => openSheet(() => swapSheet(d.wk, d.k)),
-  'swap-set': d => { closeSheet(); editWeek(d.wk, w => { w.meals[d.k] = d.id; if (w.done) delete w.done[d.k]; }); },
-  'meal-done': d => { let on = false; editWeek(d.wk, w => { w.done = { ...(w.done || {}) }; on = !w.done[d.k]; if (on) w.done[d.k] = 1; else delete w.done[d.k]; }); if (on) toast('Nach Plan gegessen. +10 XP'); },
+  'swap-set': d => { closeSheet(); editWeek(d.wk, w => { setMeal(w, d.k, d.id); }); },
+  'meal-done': d => { let on = false; editWeek(d.wk, w => { w.done = { ...(w.done || {}) }; on = !w.done[d.k]; if (on) w.done[d.k] = 1; else delete w.done[d.k]; }); if (on) toast(FRESH.includes(String(d.k)[1]) ? 'Knackig! +5 XP' : 'Nach Plan gegessen. +10 XP'); },
   rx: d => openSheet(() => rxSheet(d.id)),
-  'rx-fav': d => { const c = cfg(); setCfg({ fav: c.fav.includes(d.id) ? c.fav.filter(x => x !== d.id) : [...c.fav, d.id] }); },
-  'rx-no': d => { const c = cfg(); setCfg({ no: c.no.includes(d.id) ? c.no.filter(x => x !== d.id) : [...c.no, d.id] }); },
-  'rx-plan': d => { const day = +$('#planDay').value, sl = $('#planSlot').value; closeSheet(); editWeek(curWeek(), w => { w.meals[day + sl] = d.id; if (w.done) delete w.done[day + sl]; }); toast(`Eingeplant: ${WDL[day]}, ${SLOTL[sl]}`); },
+  // Bei Obst & Rohkost passt sich der Plan ab heute sofort an
+  'rx-fav': d => { const c = cfg(), p = { fav: c.fav.includes(d.id) ? c.fav.filter(x => x !== d.id) : [...c.fav, d.id] }; if (hasRx(d.id) && RX[d.id].s === 'o') applyFresh(p); else setCfg(p); },
+  'rx-no': d => { const c = cfg(), p = { no: c.no.includes(d.id) ? c.no.filter(x => x !== d.id) : [...c.no, d.id] }; if (hasRx(d.id) && RX[d.id].s === 'o') applyFresh(p); else setCfg(p); },
+  fresh: () => openSheet(freshSheet),
+  'fresh-fav': d => { const c = cfg(); if (!hasRx(d.id)) return; applyFresh({ fav: c.fav.includes(d.id) ? c.fav.filter(x => x !== d.id) : [...c.fav, d.id] }); },
+  'fresh-n': d => { const n = Math.max(0, Math.min(3, +d.n || 0)); if (n !== freshOn(cfg()).length) applyFresh({ freshN: n }); },
+  'rx-plan': d => { const day = +$('#planDay').value, sl = $('#planSlot').value; closeSheet(); editWeek(curWeek(), w => { setMeal(w, day + sl, d.id); }); toast(`Eingeplant: ${WDL[day]}, ${SLOTL[sl]}`); },
   rxf: d => { S.rxF = d.f; render(); },
   // Einkaufsliste: abhaken, Zeitraum wählen, neue Liste
   shop: d => {
     let fin = false, xp = false;
     editShop(s => {
-      s.c = { ...(s.c || {}) };
-      if (s.c[d.n]) delete s.c[d.n]; else s.c[d.n] = 1;
+      shopToggle(s, d.n);
       if (s.done) return;
-      const need = Object.keys(shopList(s)).filter(n => catOf(n) !== 'basis').concat((s.x || []).map(x => 'x:' + x.id));
+      const need = shopNeed(s);
       if (need.length && need.every(n => s.c[n])) {
         s.done = 1; fin = true;
         const wk = weekKey(parseYmd(s.from));
-        if (!s.dw.includes(wk) && !S.docs['w-' + wk]?.shopDone) { s.dw = [...s.dw, wk]; xp = true; }
+        if (!s.dw.includes(wk)) { s.dw = [...s.dw, wk]; xp = true; }
       }
     });
     if (fin) setTimeout(() => { toast(xp ? 'Einkauf erledigt! +50 XP' : 'Einkauf erledigt!'); confetti(); }, 50);
   },
   'shop-copy': () => shareOrCopy(shopCopyText()),
-  'extra-del': d => editShop(s => { s.x = (s.x || []).filter(x => x.id !== d.id); if (s.c) { s.c = { ...s.c }; delete s.c['x:' + d.id]; } }),
+  'extra-del': d => editShop(s => { s.x = (s.x || []).filter(x => x.id !== d.id); s.xd = { ...(s.xd || {}), [d.id]: Date.now() }; if (s.c) { s.c = { ...s.c }; delete s.c['x:' + d.id]; } }),
   'shop-days': d => {
     const cur = activeShop().days, n = Math.min(SHOP_MAX, Math.max(1, d.v ? +d.v : cur + (+d.n || 0)));
     if (!n || n === cur) return;
-    editShop(s => { s.days = n; s.done = 0; });
+    editShop(s => { s.days = n; s.ft = Date.now(); s.done = 0; });
     setCfg({ shopDays: n });
   },
-  'shop-new': () => editShop(s => { const ch = s.c || {}; s.x = (s.x || []).filter(x => !ch['x:' + x.id]); s.from = ymd(new Date()); s.days = +cfg().shopDays || s.days; s.c = {}; s.done = 0; }),
+  'shop-new': () => editShop(s => newList(s, ymd(new Date()), +cfg().shopDays || s.days)),
   'shop-for': d => {
     if (!guard()) return;
     const prev = S.docs.shop ? clone(S.docs.shop) : null;
-    editShop(s => { const ch = s.c || {}; s.x = (s.x || []).filter(x => !ch['x:' + x.id]); s.from = d.from; s.days = +d.days || 7; s.c = {}; s.done = 0; });
+    editShop(s => newList(s, d.from, +d.days || 7));
     go('einkauf'); scrollTo(0, 0);
     toast(`Einkaufsliste für ${weekLabel(d.from)}`, { label: 'Rückgängig', fn: () => { if (prev) { delete prev.u; put('shop', prev); } else del('shop'); } });
   },
@@ -146,6 +146,14 @@ const ACT = {
     applyDiet({ diet: d.v });
     toast(`${dietLabel(d.v)}: Plan ab heute angepasst.`);
   },
+  fam: () => { S.confirmDel = null; openSheet(famSheet); },
+  'fam-share': () => shareFam(),
+  'fam-go': d => { closeSheet(); go(d.v); scrollTo(0, 0); },
+  'fam-del': d => { S.confirmDel = 'fam:' + d.id; renderSheet(); },
+  'fam-del-yes': d => { S.confirmDel = null; editFam(f => { delete f.m[d.id]; }); },
+  'fam-leave': () => { S.confirmDel = 'fam-leave'; renderSheet(); },
+  'fam-leave-no': () => { S.confirmDel = null; renderSheet(); },
+  'fam-leave-yes': () => { if (!guard()) return; S.confirmDel = null; closeSheet(); del('fam'); toast('Du planst jetzt wieder allein. Dein Plan bleibt.'); },
   'ob-diet': (d, b) => { S.ob.diet = d.v; b.parentElement.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === d.v))); },
   'wo-start': d => startWorkout(d.d === '' || d.d == null ? null : +d.d, d.p),
   'wo-finish': () => finishWorkout(),
@@ -193,13 +201,12 @@ const ACT = {
     if (!guard()) return;
     let o = null;
     try { o = JSON.parse($('#impArea').value); } catch (e) { o = null; }
-    const ok = o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([k, v]) => /^(settings$|crew$|shop$|w-|m-|wo-|p-|x-)/.test(k) && v && typeof v === 'object' && !Array.isArray(v)) : [];
+    const ok = o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([k, v]) => /^(settings$|crew$|shop$|fam$|w-|m-|wo-|p-|x-)/.test(k) && v && typeof v === 'object' && !Array.isArray(v)) : [];
     if (!ok.length) { toast('Darin habe ich keine gesicherten Daten gefunden.'); return; }
     ok.forEach(([k, v], i) => { const d = { ...v, u: Date.now() }; S.docs[k] = d; queue('p:' + k, d, 300 + i * 120); });
     closeSheet(); changed(); toast(`${ok.length} Einträge importiert.`);
   },
   lb: d => { S.lb = d.k; render(); },
-  fire: d => fire(d.m, d.i),
   'day-toggle': d => { const c = cfg(), i = +d.d; setCfg({ days: c.days.includes(i) ? c.days.filter(x => x !== i) : [...c.days, i].sort((a, b) => a - b) }); },
   'sweet-reset': () => { setCfg({ sweetFrom: weekKey(new Date()) }); toast('Budget-Plan startet ab dieser Woche neu.'); },
   export: () => copyText(JSON.stringify(S.docs, null, 1)),
@@ -262,15 +269,15 @@ document.addEventListener('input', e => {
   else if (t.id === 'obSweets') { S.ob.sweets = +t.value; $('#obSv').textContent = t.value; }
   else if (t.id === 'obWhy') S.ob.why = t.value;
 });
-const NUMK = ['persons', 'goal', 'rest', 'sweetStart', 'sweetTarget', 'startW', 'goalW', 'meatMax', 'shopDays'];
+const NUMK = ['persons', 'goal', 'rest', 'sweetStart', 'sweetTarget', 'startW', 'goalW', 'meatMax', 'shopDays', 'freshN'];
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
   if (d.set) {
     let v = t.type === 'checkbox' ? t.checked : t.value; if (NUMK.includes(d.set)) v = v === '' ? null : num(v); if (d.set === 'nick' || d.set === 'why') v = String(v).trim().slice(0, d.set === 'nick' ? 24 : 200);
-    if (d.set === 'diet' || d.set === 'meatMax') { applyDiet({ [d.set]: v }); toast('Plan ab heute angepasst.'); } else setCfg({ [d.set]: v });
+    if (d.set === 'diet' || d.set === 'meatMax') { applyDiet({ [d.set]: v }); toast('Plan ab heute angepasst.'); } else if (d.set === 'freshN') applyFresh({ freshN: v }); else setCfg({ [d.set]: v });
   }
   else if (t.id === 'meatMax') { applyDiet({ meatMax: +t.value }); toast(`Höchstens ${t.value}× Fleisch pro Woche – Plan ab heute angepasst.`); }
-  else if (t.id === 'shopFrom' && /^\d{4}-\d{2}-\d{2}$/.test(t.value)) editShop(s => { s.from = t.value; s.done = 0; });
+  else if (t.id === 'shopFrom' && /^\d{4}-\d{2}-\d{2}$/.test(t.value)) editShop(s => { s.from = t.value; s.ft = Date.now(); s.done = 0; });
   else if (d.slot) setCfg({ slots: { ...cfg().slots, [d.slot]: t.checked } });
   else if (d.share) setCfg({ share: { ...cfg().share, [d.share]: t.checked } });
   else if (t.id === 'obPersons') S.ob.persons = +t.value;
@@ -281,7 +288,7 @@ document.addEventListener('submit', e => {
   const f = e.target.dataset.form;
   if (f === 'extra') {
     const v = $('#extraIn').value.trim(); if (!v) return;
-    editShop(s => { s.x = [...(s.x || []), { id: Date.now().toString(36), n: v.slice(0, 60) }].slice(-60); s.done = 0; });
+    editShop(s => { s.x = [...(s.x || []), { id: Date.now().toString(36), n: v.slice(0, 60), t: Date.now() }].slice(-60); s.done = 0; });
     $('#extraIn')?.focus();
   } else if (f === 'weight') {
     const v = num($('#wIn').value);
@@ -291,9 +298,9 @@ document.addEventListener('submit', e => {
   } else if (f === 'crew-name') {
     const v = $('#crewName').value.trim().slice(0, 24);
     if (!v) { toast('Gib einen Namen ein, damit deine Freunde dich erkennen.'); return; }
-    setCfg({ nick: v }); closeSheet(); shareCrew();
+    setCfg({ nick: v }); closeSheet(); if (e.target.dataset.next === 'fam') shareFam(); else shareCrew();
   } else if (f === 'crew-paste') {
-    crewImport($('#crewIn').value);
+    const raw = $('#crewIn').value; closeSheet(); importLink(raw);
   } else if (f === 'custom-ex') {
     const n = $('#cxName').value.trim(); if (!n || !guard()) return;
     const id = 'c' + Date.now().toString(36);
@@ -303,8 +310,9 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet) closeSheet(); });
 document.addEventListener('focusout', () => setTimeout(() => { if (S.pendingRender && !typingIn('#main') && !typingIn('#sheet')) { S.pendingRender = false; render(); } }, 60));
+const isLink = h => h.startsWith('#c=') || h.startsWith('#h=');
 addEventListener('hashchange', () => {
-  if (location.hash.startsWith('#c=')) { if (S.ready && linkCrew()) crewImport(location.hash); else S.incoming = location.hash; return; }
+  if (isLink(location.hash)) { if (S.ready) importLink(location.hash); else S.incoming = location.hash; return; }
   const v = viewFromHash(); if (v && v !== S.view) { S.view = v; closeSheet(); render(); scrollTo(0, 0); } });
 
 // Laufende Uhren: Trainingsdauer und Heißhunger-Countdown
@@ -319,85 +327,27 @@ setInterval(() => {
   }
 }, 1000);
 
-// Laden
-let loadTimer = null;
+// Laden: alle Daten kommen aus dem Speicher dieses Browsers
 function banner(t) { const b = $('#banner'); b.textContent = t; b.hidden = !t; }
-function onReady() {
-  memo = null; // Statistik aus der Zeit vor dem Laden verwerfen, sonst gelten alte Abzeichen als neu
-  if (S.hotActive && (!S.active || (S.hotActive.u || 0) > (S.active.u || 0))) { S.active = S.hotActive; saveActive(); }
-  S.hotActive = null;
-  celebrate();
-}
-function onPrivSnap(snap) {
-  const next = {};
-  for (const d of snap.docs) next[d.id] = d.data();
-  let diff = false;
-  for (const id of new Set([...Object.keys(next), ...Object.keys(S.docs)])) {
-    if (timers['p:' + id]) continue;
-    const a = S.docs[id], b = next[id];
-    if (a === b) continue;
-    if (a && b && a.u === b.u) continue;
-    if (b === undefined) { delete S.docs[id]; diff = true; } else { S.docs[id] = b; diff = true; }
-  }
-  if (!timers['p:active']) {
-    const a = S.docs.active;
-    if (a && (!S.active || (a.u || 0) > (S.active.u || 0))) { S.active = clone(a); diff = true; }
-    else if (!a && S.active && S.ready) { S.active = null; diff = true; }
-  }
-  if (!snap.metadata.fromCache && !S.ready) { S.ready = true; clearTimeout(loadTimer); banner(''); onReady(); diff = true; }
-  if (diff) changed(true);
-}
-function localMode(msg) {
-  S.mode = 'local';
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(LS)) S.docs[k.slice(LS.length)] = JSON.parse(localStorage.getItem(k)); } } catch (e) { /* kein Speicher */ }
+function localMode() {
+  let ok = true;
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(LS)) S.docs[k.slice(LS.length)] = JSON.parse(localStorage.getItem(k)); } } catch (e) { ok = false; }
   if (S.docs.active) S.active = clone(S.docs.active);
-  S.ready = true; clearTimeout(loadTimer);
-  banner(msg ?? 'Nicht angemeldet: Deine Daten bleiben nur in diesem Browser. Für Speichern im Konto und die Crew öffne die App angemeldet in Claude.');
-  onReady();
+  S.ready = true;
+  banner(ok ? '' : 'Dieser Browser erlaubt gerade keinen Speicher (z. B. im privaten Modus). Einträge gehen beim Schließen verloren.');
+  memo = null; // Statistik aus der Zeit vor dem Laden verwerfen, sonst gelten alte Abzeichen als neu
+  celebrate();
   changed();
 }
-async function boot(hot) {
-  hot = hot || {};
-  if (location.hash.startsWith('#c=')) S.incoming = location.hash;
-  S.view = S.incoming ? 'crew' : viewFromHash() || (VALID.includes(hot.view) ? hot.view : 'heute');
-  if (typeof hot.weekOff === 'number') S.weekOff = hot.weekOff;
-  if (hot.ob) S.ob = { ...S.ob, ...hot.ob };
-  if (hot.active && Array.isArray(hot.active.ex)) S.hotActive = hot.active;
+function boot() {
+  if (isLink(location.hash)) S.incoming = location.hash;
+  S.view = S.incoming ? (S.incoming.startsWith('#h=') ? 'essen' : 'crew') : viewFromHash() || 'heute';
   render();
-  loadTimer = setTimeout(() => { if (!S.ready) banner('Deine Daten sind gerade nicht erreichbar. Sobald sie geladen sind, kannst du weitermachen.'); }, 10000);
-  if (!window.claude?.use) {
-    S.standalone = true; localMode('');
-    if (S.incoming) { const inc = S.incoming; S.incoming = null; crewImport(inc); }
-    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-    return;
-  }
-  try { [db, userCap] = await Promise.all([window.claude.use('db'), window.claude.use('user')]); } catch (e) { db = null; }
-  try { S.me = userCap ? await userCap.id() : null; } catch (e) { S.me = null; }
-  if (!db || !S.me) { localMode(); return; }
-  S.mode = 'db';
-  render();
-  db.collection(`data/users/${S.me}`).onSnapshot(onPrivSnap, () => { clearTimeout(loadTimer); if (!S.ready) banner('Deine Daten konnten nicht geladen werden. Versuch es später noch einmal.'); });
-  db.collection('members').onSnapshot(s => {
-    const mine = S.members[S.me]; S.members = {};
-    for (const d of s.docs) { const v = d.data(); if (v && typeof v === 'object') S.members[d.id] = v; }
-    if (timers['s:members/' + S.me] && mine) S.members[S.me] = mine;
-    if (!s.metadata.fromCache) S.memLoaded = true;
-    loadNames(); changed(true);
-  }, () => {});
-  db.collection('kudos').onSnapshot(s => {
-    const mine = S.kudos[S.me]; S.kudos = {};
-    for (const d of s.docs) S.kudos[d.id] = d.data();
-    if (timers['s:kudos/' + S.me] && mine) S.kudos[S.me] = mine;
-    changed(true);
-  }, () => {});
+  localMode();
+  if (S.incoming) { const inc = S.incoming; S.incoming = null; importLink(inc); }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-async function loadNames() {
-  if (!userCap?.profiles) return;
-  const ids = Object.keys(S.members).filter(id => !(id in S.names));
-  if (!ids.length) return;
-  ids.forEach(id => { S.names[id] = ''; });
-  try { const ps = await userCap.profiles(ids); for (const id of ids) S.names[id] = String(ps?.[id]?.name || ''); changed(true); } catch (e) { /* Namen bleiben leer */ }
-}
-
-window.claude?.hot?.snapshot?.(() => ({ view: S.view, weekOff: S.weekOff, ob: S.ob, active: S.active }));
-if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
+// Beim Schließen oder Wechseln der App alles sofort sichern
+addEventListener('pagehide', flushAll);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
+boot();

@@ -4,7 +4,6 @@
 
 const CLAIM = 'Weniger Süßes. Mehr Comeback.';
 const ID_RE = /^[a-z0-9]{6,16}$/;
-const linkCrew = () => !!S.standalone && S.mode === 'local';
 const crewDoc = () => S.docs.crew || {};
 const friends = () => Object.values(crewDoc().f || {}).filter(f => f && ID_RE.test(f.id));
 const fired = id => crewDoc().fire?.[id] === weekKey(new Date());
@@ -26,9 +25,7 @@ const appUrl = () => location.href.split('#')[0].replace(/index\.html$/, '');
 function myCid() {
   const c = cfg();
   if (c.cid && ID_RE.test(c.cid)) return c.cid;
-  const a = new Uint8Array(10);
-  crypto.getRandomValues(a);
-  const id = Array.from(a, b => (b % 36).toString(36)).join('');
+  const id = rid();
   setCfg({ cid: id });
   return id;
 }
@@ -127,16 +124,20 @@ function toggleFire(id) {
 }
 
 // Sheets
-function nameSheet() {
-  return `<div class="sheet-head"><h2>Wie heißt du in der Crew?</h2>${closeBtn()}</div>
-   <p class="mut">Vorname oder Spitzname – so erkennen dich deine Freunde.</p>
-   <form class="stack" data-form="crew-name"><input id="crewName" maxlength="24" autocomplete="nickname" placeholder="z. B. Alex" value="${esc(cfg().nick)}" aria-label="Name in der Crew"><button class="btn hot">${ic('send')} Weiter und Stand schicken</button></form>`;
+// next: 'crew' oder 'fam' – wohin es nach dem Namen weitergeht
+function nameSheet(next = 'crew') {
+  const fam = next === 'fam';
+  return `<div class="sheet-head"><h2>${fam ? 'Wie heißt du?' : 'Wie heißt du in der Crew?'}</h2>${closeBtn()}</div>
+   <p class="mut">Vorname oder Spitzname – ${fam ? 'so sieht deine Familie, von wem der Plan kommt' : 'so erkennen dich deine Freunde'}.</p>
+   <form class="stack" data-form="crew-name" data-next="${fam ? 'fam' : 'crew'}"><input id="crewName" maxlength="24" autocomplete="nickname" placeholder="z. B. Alex" value="${esc(cfg().nick)}" aria-label="Dein Name"><button class="btn hot">${ic('send')} ${fam ? 'Weiter und Plan schicken' : 'Weiter und Stand schicken'}</button></form>`;
 }
 function pasteSheet() {
-  return `<div class="sheet-head"><h2>Crew-Link einfügen</h2>${closeBtn()}</div>
-   <p class="mut">Hat dir jemand seinen Stand geschickt? Kopier den Link aus der Nachricht und füg ihn hier ein. Das brauchst du vor allem, wenn du die App vom Home-Bildschirm nutzt.</p>
-   <form class="stack" data-form="crew-paste"><textarea id="crewIn" style="min-height:110px" placeholder="https://…#c=…" aria-label="Crew-Link"></textarea><button class="btn hot">Zur Crew hinzufügen</button></form>`;
+  return `<div class="sheet-head"><h2>Link einfügen</h2>${closeBtn()}</div>
+   <p class="mut">Hat dir jemand seinen Crew-Stand oder euren Familienplan geschickt? Kopier den Link aus der Nachricht und füg ihn hier ein. Das brauchst du vor allem, wenn du die App vom Home-Bildschirm nutzt.</p>
+   <form class="stack" data-form="crew-paste"><textarea id="crewIn" style="min-height:110px" placeholder="https://…#c=… oder https://…#h=…" aria-label="Link"></textarea><button class="btn hot">Übernehmen</button></form>`;
 }
+// Crew- oder Familien-Link
+const importLink = raw => (/#h=|^[zj][A-Za-z0-9_-]{40,}$/.test(String(raw || '').trim()) ? famImport(raw) : crewImport(raw));
 function crewWelcome() {
   const L = S.crewLast, f = L && crewDoc().f?.[L.id];
   if (!f) return `<div class="sheet-head"><h2>Crew</h2>${closeBtn()}</div><p class="mut">Dieser Eintrag ist nicht mehr da.</p>`;
@@ -201,13 +202,13 @@ function crewLocalView() {
       <label class="f">Mein Name in der Crew<input id="set-nick" data-set="nick" value="${esc(c.nick)}" maxlength="24" placeholder="z. B. Alex"></label>
       <label class="check"><input type="checkbox" id="shSugar" data-share="sugar" ${c.share.sugar ? 'checked' : ''}> Süßfreie Tage zeigen</label>
       <label class="check"><input type="checkbox" id="shWeight" data-share="weight" ${c.share.weight ? 'checked' : ''}> Abgenommene Kilos zeigen</label>
-      <p class="mut small">Essensplan, Einkaufsliste, Gewicht und Süßigkeiten-Zahlen bleiben immer privat.</p></div>
+      <p class="mut small">Essensplan, Einkaufsliste, Gewicht und Süßigkeiten-Zahlen stehen nie im Crew-Link.</p></div>
   </div></section>`;
 }
 
 // Hinweis auf Heute: Crew-Stand und Erinnerung ans Teilen zum Wochenende
 function crewNudge() {
-  if (!linkCrew() || !cfg().onboarded) return '';
+  if (!cfg().onboarded) return '';
   const wk = weekKey(new Date()), d = dow(new Date()), fs = friends(), due = crewDoc().last !== wk && d >= 4;
   if (!fs.length && !due) return '';
   const cur = fs.filter(f => f.wk === wk).sort((a, b) => b.wo - a.wo).slice(0, 3);
@@ -263,8 +264,8 @@ async function weekCardBlob() {
     g.fillStyle = 'rgba(255,255,255,.72)'; g.font = F(600, 30); g.fillText(l, x + 32, y + 124);
   });
   // Fuß
-  g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = F(800, 40); g.fillText(CLAIM, 76, S.standalone ? 1238 : 1262);
-  if (S.standalone) { g.fillStyle = 'rgba(255,255,255,.6)'; g.font = F(600, 28); g.fillText((location.host + location.pathname).replace(/index\.html$/, ''), 76, 1290); }
+  g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = F(800, 40); g.fillText(CLAIM, 76, 1238);
+  g.fillStyle = 'rgba(255,255,255,.6)'; g.font = F(600, 28); g.fillText((location.host + location.pathname).replace(/index\.html$/, ''), 76, 1290);
   return new Promise((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('kein Bild'))), 'image/png'));
 }
 async function openCard() {
@@ -306,10 +307,10 @@ function craveTimeCard() {
   if (h == null) return '';
   const now = new Date().getHours();
   if (!((h - now + 24) % 24 <= 1 || (now - h + 24) % 24 <= 1)) return '';
-  const r = RX[resolveMeal(weekMeals(weekKey(new Date())), dow(new Date()), 's')];
+  const r = nextSnack();
   return `<div class="card hotcard"><h3>Gleich kommt deine Heißhunger-Zeit</h3><p>Meist wird es zwischen ${peakTxt(h)} schwer. Jetzt vorbeugen ist leichter als später widerstehen:</p>
    <ol class="steps"><li>${r ? `Snack bereitstellen: <b>${esc(r.n)}</b>` : 'Einen Snack aus deinem Plan bereitstellen.'}</li><li>Ein großes Glas Wasser oder einen Tee trinken.</li><li>Süßes außer Sichtweite räumen.</li></ol>
-   <div class="row"><button class="btn white" data-act="sos">${ic('shield')} Heißhunger-Hilfe</button>${S.standalone ? `<button class="btn ghost" data-act="remind">${ic('bell')} Erinnerung einrichten</button>` : ''}</div></div>`;
+   <div class="row"><button class="btn white" data-act="sos">${ic('shield')} Heißhunger-Hilfe</button><button class="btn ghost" data-act="remind">${ic('bell')} Erinnerung einrichten</button></div></div>`;
 }
 function craveHoursHtml(st) {
   const B = [['Morgens', 6, 10], ['Mittags', 10, 14], ['Nachmittags', 14, 18], ['Abends', 18, 21], ['Spätabends', 21, 24], ['Nachts', 0, 6]];
@@ -360,23 +361,22 @@ function downloadFile(name, text, type) {
 
 // Datenschutz und Hinweise
 function privacySheet() {
-  const sa = !!S.standalone;
   return `<div class="sheet-head"><h2>Datenschutz & Hinweise</h2>${closeBtn()}</div>
    <p><b>Kurz gesagt:</b> keine Anmeldung, keine Werbung, kein Tracking.</p>
-   ${sa ? `<p>Alles, was du einträgst, liegt nur im Speicher dieses Browsers auf diesem Gerät. Die App hat keinen eigenen Server und lädt keine fremden Skripte oder Schriften.</p>
+   <p>Alles, was du einträgst, liegt nur im Speicher dieses Browsers auf diesem Gerät. Die App hat keinen eigenen Server und lädt keine fremden Skripte oder Schriften.</p>
    <p>Die Seite wird über GitHub Pages ausgeliefert. Wie bei jeder Website verarbeitet der Anbieter dabei technisch notwendige Daten wie deine IP-Adresse.</p>
-   <p><b>Crew-Links:</b> Wenn du deinen Stand schickst, stecken Name, Trainingszahlen, Serie, Level und – falls eingeschaltet – süßfreie Tage und abgenommene Kilos im Link. Wer den Link hat, kann das lesen. Teile ihn nur mit Leuten, denen du vertraust.</p>`
-   : `<p>Deine Daten liegen privat in deinem Claude-Konto. In der Crew sehen andere nur, was du unter „Was ich teile“ freigibst.</p>`}
+   <p><b>Crew-Links:</b> Wenn du deinen Stand schickst, stecken Name, Trainingszahlen, Serie, Level und – falls eingeschaltet – süßfreie Tage und abgenommene Kilos im Link.</p>
+   <p><b>Familien-Links:</b> Darin stecken dein Name, euer Wochenplan, die Einkaufsliste, Personenzahl und Ernährung – keine Süßigkeiten, kein Gewicht, kein Training.</p>
+   <p>Wer einen Link hat, kann ihn lesen. Teile ihn nur mit Leuten, denen du vertraust.</p>
    <p><b>Gesundheit:</b> Die App ersetzt keine ärztliche oder ernährungsmedizinische Beratung. Nährwerte sind grobe Richtwerte. Bei Vorerkrankungen bitte vor dem Trainingsstart ärztlich abklären lassen.</p>
-   ${sa && S.mode === 'local' ? (S.confirmWipe
-     ? `<div class="note"><b>Wirklich alles löschen?</b> Trainings, Pläne, Crew und Einstellungen auf diesem Gerät sind danach weg. Sichere sie vorher mit „Daten sichern“.<div class="row" style="margin-top:12px"><button class="btn hot" data-act="wipe-yes">Ja, alles löschen</button><button class="btn ghost" data-act="wipe-no">Abbrechen</button></div></div>`
-     : `<div><button class="btn ghost" data-act="wipe">${ic('trash')} Alle Daten auf diesem Gerät löschen</button></div>`) : ''}`;
+   ${S.confirmWipe
+     ? `<div class="note"><b>Wirklich alles löschen?</b> Trainings, Pläne, Crew, Familie und Einstellungen auf diesem Gerät sind danach weg. Sichere sie vorher mit „Daten sichern“.<div class="row" style="margin-top:12px"><button class="btn hot" data-act="wipe-yes">Ja, alles löschen</button><button class="btn ghost" data-act="wipe-no">Abbrechen</button></div></div>`
+     : `<div><button class="btn ghost" data-act="wipe">${ic('trash')} Alle Daten auf diesem Gerät löschen</button></div>`}`;
 }
 function wipeLocal() {
-  if (S.mode !== 'local') return;
   try { Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* kein Speicher */ }
   for (const k of Object.keys(timers)) { clearTimeout(timers[k]); delete timers[k]; }
-  for (const o of [latest, lastSent]) for (const k of Object.keys(o)) delete o[k];
+  for (const k of Object.keys(latest)) delete latest[k];
   S.docs = {}; S.active = null; S.rest = null; S.confirmWipe = false; S.prev = null;
   hideRest(); closeSheet(); go('heute'); changed();
   toast('Alle Daten auf diesem Gerät wurden gelöscht.');

@@ -80,7 +80,7 @@ function summarySheet(id) {
   <div class="kv"><div><span class="num">${Math.max(1, Math.round((w.t1 - w.t0) / 6e4))}</span>Minuten</div><div><span class="num">${w.n}</span>Sätze</div><div><span class="num">${fmt(w.vol, 0)}</span>kg bewegt</div><div><span class="num">+${w.xp}</span>XP</div></div>
   ${w.prs?.length ? `<p class="note">${ic('star', 'sm')} Neue Rekorde: ${w.prs.map(esc).join(', ')}</p>` : ''}
   <div class="stack"><div class="row"><b>Level ${lv} · ${esc(levelTitle(lv))}</b><span class="sp mut small">${fmt(st.xp - base, 0)} / ${fmt(nxt - base, 0)} XP</span></div><div class="bar hot"><i style="width:${((st.xp - base) / (nxt - base)) * 100}%"></i></div></div>
-  ${S.mode === 'db' && cfg().share.on ? '<p class="mut">Deine Crew sieht das Training gleich im Feed.</p>' : ''}
+
   <div class="row"><button class="btn" data-act="wo-share" data-id="${id}">${ic('copy')} Als Text teilen</button><button class="btn blue" data-act="close">Fertig</button></div>`;
 }
 function shareText(w) {
