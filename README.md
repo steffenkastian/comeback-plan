@@ -24,7 +24,9 @@ Keine Anmeldung, kein Download, keine Werbung. Läuft im Browser auf Handy und C
 
 **Gemeinsam planen – für Paare, Familien und WGs**
 - Wochenplan und Einkaufsliste mit einer oder mehreren Personen teilen: Link schicken, die anderen sehen denselben Plan und dieselbe Liste
-- Wer einkauft, hakt ab; wer kocht, sieht das Rezept. Gerichte tauschen, Artikel ergänzen, abhaken – Stand einfach wieder zurückschicken, die App führt alles zusammen (die neueste Änderung gewinnt)
+- **Live-Abgleich:** Wer einkauft, hakt ab – die anderen sehen es nach Sekunden. Gerichte tauschen und Artikel ergänzen genauso. Bei Änderungen an derselben Stelle gewinnt die neueste
+- Ende-zu-Ende-verschlüsselt: Der Server speichert nur Chiffretext, der Schlüssel steckt allein im Familienlink
+- Ohne eingerichteten Server funktioniert das Teilen weiter per Link: Stand hin- und zurückschicken, die App führt alles zusammen
 - Personenzahl, Mahlzeiten, Ernährung und Obst-Snacks gelten für den ganzen Haushalt; Süßigkeiten, Gewicht und Training bleiben privat
 
 **Training**
@@ -53,9 +55,20 @@ Danach startet die App wie eine normale App und funktioniert auch ohne Netz. Cre
 
 ## Deine Daten
 
-Alles bleibt **auf deinem Gerät** im Browser-Speicher. Es gibt keinen Server, keine Konten, kein Tracking und keine externen Schriften oder Skripte. Crew- und Familienstände reisen nur in den Links, die du selbst verschickst. Unter **Ich → Daten sichern** kannst du eine Sicherung als Text kopieren und auf einem anderen Gerät wieder importieren. Unter **Ich → Datenschutz & Hinweise** lässt sich alles mit einem Tipp löschen.
+Alles bleibt **auf deinem Gerät** im Browser-Speicher. Es gibt keine Konten, kein Tracking und keine externen Schriften oder Skripte. Crew-Stände reisen nur in den Links, die du selbst verschickst. Einzige Ausnahme ist der Live-Abgleich von Familienplänen: Dafür liegt der gemeinsame Stand (Wochenplan, Einkaufsliste, Personen, Ernährung, Vornamen) verschlüsselt bei Supabase. Süßigkeiten, Gewicht und Training verlassen nie das Gerät. Unter **Ich → Daten sichern** kannst du eine Sicherung als Text kopieren und auf einem anderen Gerät wieder importieren. Unter **Ich → Datenschutz & Hinweise** lässt sich alles mit einem Tipp löschen.
 
 Hinweis: Wenn du die Browserdaten löschst, sind auch die App-Daten weg – also ab und zu sichern.
+
+## Live-Abgleich einrichten (für Betreiber)
+
+Ohne diesen Schritt läuft alles, Familienpläne werden dann per Link abgeglichen.
+
+1. Kostenloses Projekt auf [supabase.com](https://supabase.com) anlegen, Region **Frankfurt (eu-central-1)**.
+2. Im Dashboard unter **SQL Editor** den Inhalt von [`supabase/setup.sql`](supabase/setup.sql) ausführen. Das legt eine Tabelle an, die nur über drei Funktionen erreichbar ist.
+3. Unter **Project Settings → API** die *Project URL* und den *Publishable key* (oder *anon public*) in [`config.js`](config.js) eintragen und pushen.
+4. Realtime ist bei neuen Projekten eingeschaltet. Falls unter **Realtime → Settings** „Allow public access“ aus ist, funktioniert der Abgleich trotzdem, nur mit Abfrage alle 20 Sekunden statt sofort.
+
+Der Key in `config.js` ist öffentlich gedacht. Geschützt wird über die Funktionen in `setup.sql`: Wer eine Haushalts-ID nicht kennt, kann nichts lesen. Jedes Gerät kann nur seine eigene Zeile ändern, und die Daten sind im Browser mit AES-GCM verschlüsselt. Höchstens 12 Geräte pro Familie, höchstens 120 KB pro Gerät.
 
 ## Technik
 

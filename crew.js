@@ -126,10 +126,10 @@ function toggleFire(id) {
 // Sheets
 // next: 'crew' oder 'fam' – wohin es nach dem Namen weitergeht
 function nameSheet(next = 'crew') {
-  const fam = next === 'fam';
+  const fam = next !== 'crew', only = next === 'famname';
   return `<div class="sheet-head"><h2>${fam ? 'Wie heißt du?' : 'Wie heißt du in der Crew?'}</h2>${closeBtn()}</div>
    <p class="mut">Vorname oder Spitzname – ${fam ? 'so sieht deine Familie, von wem der Plan kommt' : 'so erkennen dich deine Freunde'}.</p>
-   <form class="stack" data-form="crew-name" data-next="${fam ? 'fam' : 'crew'}"><input id="crewName" maxlength="24" autocomplete="nickname" placeholder="z. B. Alex" value="${esc(cfg().nick)}" aria-label="Dein Name"><button class="btn hot">${ic('send')} ${fam ? 'Weiter und Plan schicken' : 'Weiter und Stand schicken'}</button></form>`;
+   <form class="stack" data-form="crew-name" data-next="${only ? 'famname' : fam ? 'fam' : 'crew'}"><input id="crewName" maxlength="24" autocomplete="nickname" placeholder="z. B. Alex" value="${esc(cfg().nick)}" aria-label="Dein Name"><button class="btn hot">${ic('send')} ${only ? 'Speichern' : fam ? 'Weiter und Plan schicken' : 'Weiter und Stand schicken'}</button></form>`;
 }
 function pasteSheet() {
   return `<div class="sheet-head"><h2>Link einfügen</h2>${closeBtn()}</div>
@@ -363,10 +363,11 @@ function downloadFile(name, text, type) {
 function privacySheet() {
   return `<div class="sheet-head"><h2>Datenschutz & Hinweise</h2>${closeBtn()}</div>
    <p><b>Kurz gesagt:</b> keine Anmeldung, keine Werbung, kein Tracking.</p>
-   <p>Alles, was du einträgst, liegt nur im Speicher dieses Browsers auf diesem Gerät. Die App hat keinen eigenen Server und lädt keine fremden Skripte oder Schriften.</p>
+   <p>Alles, was du einträgst, liegt im Speicher dieses Browsers auf diesem Gerät. Die App lädt keine fremden Skripte oder Schriften.${syncReady() ? ' Einen Server nutzt sie nur für den Live-Abgleich von Familienplänen – siehe unten.' : ' Sie hat keinen eigenen Server.'}</p>
    <p>Die Seite wird über GitHub Pages ausgeliefert. Wie bei jeder Website verarbeitet der Anbieter dabei technisch notwendige Daten wie deine IP-Adresse.</p>
    <p><b>Crew-Links:</b> Wenn du deinen Stand schickst, stecken Name, Trainingszahlen, Serie, Level und – falls eingeschaltet – süßfreie Tage und abgenommene Kilos im Link.</p>
    <p><b>Familien-Links:</b> Darin stecken dein Name, euer Wochenplan, die Einkaufsliste, Personenzahl und Ernährung – keine Süßigkeiten, kein Gewicht, kein Training.</p>
+   ${syncReady() ? '<p><b>Live-Abgleich in der Familie:</b> Sobald ihr einen Familienplan teilt, liegt euer gemeinsamer Stand (Wochenplan, Einkaufsliste, Personen, Ernährung, Vornamen) auf einem Server von Supabase. Er wird vorher auf deinem Gerät verschlüsselt (AES-GCM); den Schlüssel gibt es nur im Familienlink, nicht auf dem Server. Wenn du den Familienplan verlässt oder hier alles löschst, wird auch dein Eintrag dort gelöscht.</p>' : ''}
    <p>Wer einen Link hat, kann ihn lesen. Teile ihn nur mit Leuten, denen du vertraust.</p>
    <p><b>Gesundheit:</b> Die App ersetzt keine ärztliche oder ernährungsmedizinische Beratung. Nährwerte sind grobe Richtwerte. Bei Vorerkrankungen bitte vor dem Trainingsstart ärztlich abklären lassen.</p>
    ${S.confirmWipe
@@ -374,6 +375,7 @@ function privacySheet() {
      : `<div><button class="btn ghost" data-act="wipe">${ic('trash')} Alle Daten auf diesem Gerät löschen</button></div>`}`;
 }
 function wipeLocal() {
+  famLeave(); // auch die eigene Zeile im Live-Abgleich löschen
   try { Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* kein Speicher */ }
   for (const k of Object.keys(timers)) { clearTimeout(timers[k]); delete timers[k]; }
   for (const k of Object.keys(latest)) delete latest[k];

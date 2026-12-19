@@ -21,8 +21,10 @@ const typingIn = sel => { const a = document.activeElement; return !!(a && /INPU
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else { S.view = v; render(); } }
 
 function changed(remote) {
+  remote = remote || S.syncing; // Änderungen aus dem Live-Abgleich wie fremde behandeln
   memo = null;
   if (S.ready) celebrate();
+  syncWatch();
   if (remote && (typingIn('#main') || typingIn('#sheet'))) { S.pendingRender = true; return; }
   render();
 }
@@ -150,10 +152,11 @@ const ACT = {
   'fam-share': () => shareFam(),
   'fam-go': d => { closeSheet(); go(d.v); scrollTo(0, 0); },
   'fam-del': d => { S.confirmDel = 'fam:' + d.id; renderSheet(); },
-  'fam-del-yes': d => { S.confirmDel = null; editFam(f => { delete f.m[d.id]; }); },
+  'fam-del-yes': d => { S.confirmDel = null; editFam(f => { delete f.m[d.id]; f.bl = [...new Set([...(f.bl || []), d.id])]; }); },
+  'fam-name': () => openSheet(() => nameSheet('famname')),
   'fam-leave': () => { S.confirmDel = 'fam-leave'; renderSheet(); },
   'fam-leave-no': () => { S.confirmDel = null; renderSheet(); },
-  'fam-leave-yes': () => { if (!guard()) return; S.confirmDel = null; closeSheet(); del('fam'); toast('Du planst jetzt wieder allein. Dein Plan bleibt.'); },
+  'fam-leave-yes': () => { if (!guard()) return; S.confirmDel = null; closeSheet(); famLeave(); toast('Du planst jetzt wieder allein. Dein Plan bleibt.'); },
   'ob-diet': (d, b) => { S.ob.diet = d.v; b.parentElement.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === d.v))); },
   'wo-start': d => startWorkout(d.d === '' || d.d == null ? null : +d.d, d.p),
   'wo-finish': () => finishWorkout(),
@@ -298,7 +301,9 @@ document.addEventListener('submit', e => {
   } else if (f === 'crew-name') {
     const v = $('#crewName').value.trim().slice(0, 24);
     if (!v) { toast('Gib einen Namen ein, damit deine Freunde dich erkennen.'); return; }
-    setCfg({ nick: v }); closeSheet(); if (e.target.dataset.next === 'fam') shareFam(); else shareCrew();
+    setCfg({ nick: v }); closeSheet();
+    const nx = e.target.dataset.next;
+    if (nx === 'famname') toast('Gespeichert – die anderen sehen jetzt deinen Namen.'); else if (nx === 'fam') shareFam(); else shareCrew();
   } else if (f === 'crew-paste') {
     const raw = $('#crewIn').value; closeSheet(); importLink(raw);
   } else if (f === 'custom-ex') {
@@ -344,10 +349,12 @@ function boot() {
   S.view = S.incoming ? (S.incoming.startsWith('#h=') ? 'essen' : 'crew') : viewFromHash() || 'heute';
   render();
   localMode();
+  syncKick();
   if (S.incoming) { const inc = S.incoming; S.incoming = null; importLink(inc); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 // Beim Schließen oder Wechseln der App alles sofort sichern
-addEventListener('pagehide', flushAll);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
+addEventListener('pagehide', () => { flushAll(); syncHide(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { flushAll(); syncHide(); } else syncKick(); });
+addEventListener('online', syncKick);
 boot();
