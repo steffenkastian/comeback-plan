@@ -93,6 +93,7 @@ const ACT = {
     toast("Los geht's! Dein Plan steht."); confetti();
   },
   wk: d => { S.weekOff = +d.n === 0 ? 0 : Math.max(-8, Math.min(8, S.weekOff + +d.n)); render(); },
+  past: () => setCfg({ showPast: !cfg().showPast }),
   reroll: () => {
     const wk = curWeek(), id = 'w-' + wk, prev = clone(S.docs[id]);
     const from = wk === weekKey(new Date()) ? dow(new Date()) : 0, fresh = genWeek(wk, Date.now(), { meals: weekMeals(wk), from });

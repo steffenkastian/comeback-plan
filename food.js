@@ -228,7 +228,11 @@ V.essen = () => {
   const sl = slotsOn(c);
   let kc = 0, pr = 0;
   for (let d = 0; d < 7; d++) for (const s of sl) { const id = resolveMeal(meals, d, s); if (id) { kc += RX[id].k; pr += RX[id].p; } }
-  const days = WD.map((_, d) => { const dd = addDays(mon, d); return `<div class="card day ${ymd(dd) === tk ? 'today' : ''}"><h3>${WDL[d]} <small>${dshort(dd)}</small></h3><div>${sl.map(s => mealRow(wk, d, s, meals)).join('')}</div></div>`; }).join('');
+  // Vergangene Tage nur in der laufenden Woche ein-/ausblendbar; alte Wochen zeigen immer alles
+  const pastN = S.weekOff === 0 ? dow(new Date()) : 0, hidePast = pastN > 0 && !c.showPast;
+  const pastTxt = pastN === 1 ? `${WDL[0]} ist` : pastN === 2 ? `${WDL[0]} und ${WDL[1]} sind` : `${WDL[0]} bis ${WDL[pastN - 1]} sind`;
+  const pastBar = pastN ? `<div class="pastbar">${ic(hidePast ? 'eyeoff' : 'eye')}<span>${pastTxt} vorbei${hidePast ? ' und ausgeblendet' : ''}.</span><button class="btn ghost" data-act="past">${hidePast ? 'Vergangene Tage zeigen' : 'Ausblenden'}</button></div>` : '';
+  const days = pastBar + WD.map((_, d) => { if (hidePast && d < pastN) return ''; const dd = addDays(mon, d); return `<div class="card day${ymd(dd) === tk ? ' today' : ''}${d < pastN ? ' past' : ''}"><h3>${WDL[d]} <small>${dshort(dd)}</small></h3><div>${sl.map(s => mealRow(wk, d, s, meals)).join('')}</div></div>`; }).join('');
   const mix = mixOf(meals), chips = DIETS.filter(([k], i) => i < 4 || c.diet === k), fo = freshOn(c);
   const shopBtn = S.weekOff > 0 ? `<button class="btn white" data-act="shop-for" data-from="${wk}" data-days="7">${ic('cart')} Für diese Woche einkaufen</button>` : `<a class="btn white" href="#einkauf">${ic('cart')} Einkaufsliste</a>`;
   return `<section class="band"><div class="wrap stack" style="gap:14px">${subnav('essen')}

@@ -59,7 +59,9 @@ const IC = {
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01',
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
-  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01'
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  eyeoff: 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2'
 };
 const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n] || ''}"/></svg>`;
 const closeBtn = (act = 'close') => `<button class="ib" data-act="${act}" aria-label="Schließen">${ic('x')}</button>`;
@@ -104,7 +106,7 @@ const S = {
   pendingRender: false, prev: null
 };
 
-const DEF = { persons: 1, diet: 'alles', meatMax: 2, freshN: 2, shopDays: 7, slots: { f: true, m: true, a: true, s: true }, lunchRest: true, goal: 3, days: [0, 2, 4], prog: 'gk3', rest: 90, sweetStart: 4, sweetTarget: 1, sweetFrom: null, why: '', startW: null, goalW: null, share: { on: true, sugar: true, weight: false }, nick: '', fav: [], no: [], onboarded: false };
+const DEF = { persons: 1, diet: 'alles', meatMax: 2, freshN: 2, shopDays: 7, slots: { f: true, m: true, a: true, s: true }, lunchRest: true, goal: 3, days: [0, 2, 4], prog: 'gk3', rest: 90, sweetStart: 4, sweetTarget: 1, sweetFrom: null, why: '', startW: null, goalW: null, share: { on: true, sugar: true, weight: false }, nick: '', fav: [], no: [], onboarded: false, showPast: false };
 function cfg() {
   const s = S.docs.settings || {};
   return { ...DEF, ...s, slots: { ...DEF.slots, ...(s.slots || {}) }, share: { ...DEF.share, ...(s.share || {}) }, fav: [...(s.fav || [])], no: [...(s.no || [])], days: [...(s.days || DEF.days)] };

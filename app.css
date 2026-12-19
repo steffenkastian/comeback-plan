@@ -170,6 +170,11 @@ button.wd{cursor:pointer}
 .day h3{display:flex;align-items:baseline;gap:8px;font-size:20px}
 .day.today{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink),var(--shadow)}
 .day h3 small{font:500 14px var(--f);color:var(--mut);letter-spacing:0}
+.day.past{opacity:.7;transition:opacity .2s}
+.day.past:hover,.day.past:focus-within{opacity:1}
+.pastbar{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--mut);font-weight:550}
+.pastbar>.i{flex:none}
+.pastbar span{flex:1;min-width:12em}
 
 /* Einkauf */
 .shop-cat{margin-top:22px}
