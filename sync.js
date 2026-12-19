@@ -136,7 +136,8 @@ async function syncPull() {
   const rows = await rpc('fam_pull', { p_hid: sid, p_since: famDoc().since || null });
   const f = famDoc();
   if (f?.hk !== hk || !Array.isArray(rows)) return;
-  const seen = { ...(f.seen || {}) }, bl = f.bl || [], quiet = !f.since, got = [];
+  // Direkt nach dem Beitritt per Link ist alles schon da – dann keine "Neu"-Hinweise für ältere Stände
+  const seen = { ...(f.seen || {}) }, bl = f.bl || [], quiet = !f.since && Date.now() - (f.got || 0) < 60000, got = [];
   let since = f.since || '';
   for (const r of rows) {
     if (!r || typeof r.cid !== 'string' || typeof r.updated_at !== 'string' || !ID_RE.test(r.cid)) continue;

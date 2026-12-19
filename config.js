@@ -4,6 +4,6 @@
 // (Supabase → Project Settings → API: "Project URL" und "Publishable key" bzw. "anon public").
 // Der Schlüssel ist öffentlich gedacht – geschützt wird über die Funktionen in setup.sql, die Daten sind Ende-zu-Ende-verschlüsselt.
 window.SYNC_CFG = {
-  url: '',
-  key: ''
+  url: 'https://vpyerlpgjsyvivqjgkfa.supabase.co',
+  key: 'sb_publishable_dZNl1Nmcpit86QrmhFzxvA_hJ8LZErD'
 };
