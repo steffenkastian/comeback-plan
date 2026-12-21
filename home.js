@@ -39,6 +39,7 @@ V.heute = () => {
     ${sweetsCard(budget, used)}
     ${todayMealsCard()}
     ${weekCard()}
+    ${weighCard()}
     ${c.why ? `<div class="card"><h3>Mein Warum</h3><p class="why">${esc(c.why)}</p></div>` : ''}
     ${crewNudge()}
   </div></section>`;
@@ -69,7 +70,7 @@ function onboardCard() {
     <label class="f">Für wie viele Personen kochst du?<select id="obPersons">${[1, 2, 3, 4].map(n => `<option value="${n}" ${o.persons === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="f">Mein Warum (optional)<input id="obWhy" value="${esc(o.why)}" maxlength="140" placeholder="z. B. Ich will mich wieder so stark fühlen wie früher."></label>
    </div>
-   <div><button class="btn hot big" data-act="ob-save">Los geht's</button></div></div>`;
+   <div class="row"><button class="btn hot big" data-act="ob-save">Los geht's</button>${syncReady() ? '<span class="small">Schon auf einem anderen Gerät dabei? <button class="linkbtn" data-act="acct-login">Mit deinem Code anmelden</button></span>' : ''}</div></div>`;
 }
 
 function checkinCard() {
@@ -163,17 +164,11 @@ V.ich = () => {
   <section class="sec"><div class="wrap stack" style="gap:16px">
    <div class="card"><div class="row"><h3>Abzeichen</h3><span class="sp mut">${st.badges.length} von ${D.badges.length}</span></div><div class="badges">${D.badges.map(b => { const on = st.badges.includes(b.id); return `<div class="badge ${on ? '' : 'lock'}"><span class="medal">${ic(on ? b.ic : 'lock', 'lg')}</span><b>${b.n}</b><small>${b.d}</small></div>`; }).join('')}</div></div>
    <div class="grid" style="align-items:start">${weightCard(c, st)}${trainStatsCard(c, st)}${sweetStatsCard(c, st)}${heatCard(st)}</div>
+   ${acctCard()}
    ${settingsCard(c)}
   </div></section>`;
 };
 
-function weightCard(c, st) {
-  const ws = st.weights.slice(-60);
-  return `<div class="card"><h3>Gewicht</h3>
-  <form class="row nw" data-form="weight"><input id="wIn" type="number" step="0.1" min="30" max="300" inputmode="decimal" placeholder="${st.curW ? fmt(st.curW) + ' kg' : 'kg heute'}" aria-label="Gewicht heute in kg"><button class="btn blue">Eintragen</button></form>
-  ${ws.length ? `<div class="kv"><div><span class="num">${fmt(st.curW)}</span>kg aktuell</div><div><span class="num">${st.lost > 0 ? '−' : st.lost < 0 ? '+' : ''}${fmt(Math.abs(st.lost))}</span>kg seit Start (${fmt(st.startW)})</div>${c.goalW ? `<div><span class="num">${fmt(Math.max(0, st.curW - c.goalW))}</span>kg bis Ziel (${fmt(c.goalW)})</div>` : ''}</div>
-  ${ws.length > 1 ? `${spark(ws.map(w => w[1]), c.goalW ? +c.goalW : null)}<div class="row small mut"><span>${dshort(parseYmd(ws[0][0]))}</span><span class="sp">${dshort(parseYmd(ws[ws.length - 1][0]))}</span></div>` : ''}` : '<p class="mut">Einmal pro Woche wiegen reicht – morgens, gleiche Uhrzeit. Schwankungen sind normal, der Trend zählt.</p>'}</div>`;
-}
 function trainStatsCard(c, st) {
   const now = new Date(), wks = Array.from({ length: 8 }, (_, i) => weekKey(addDays(now, -7 * (7 - i))));
   const max = Math.max(c.goal, ...wks.map(k => st.weeks[k]?.wo || 0));
@@ -227,5 +222,5 @@ function settingsCard(c) {
     <label class="f">Mein Warum<textarea id="set-why" data-set="why" maxlength="200" placeholder="z. B. Ich will mich wieder so stark fühlen wie früher.">${esc(c.why)}</textarea></label>
    </div>
   </div>
-  <div class="row"><button class="btn ghost" data-act="export">${ic('copy')} Daten sichern (als Text kopieren)</button><button class="btn ghost" data-act="import">Daten importieren</button><button class="btn ghost" data-act="remind">${ic('bell')} Erinnerungen</button><button class="btn ghost" data-act="privacy">${ic('info')} Datenschutz & Hinweise</button><span class="mut small">Gespeichert nur auf diesem Gerät – sichere deine Daten ab und zu.</span></div></div>`;
+  <div class="row"><button class="btn ghost" data-act="export">${ic('copy')} Daten sichern (als Text kopieren)</button><button class="btn ghost" data-act="import">Daten importieren</button><button class="btn ghost" data-act="remind">${ic('bell')} Erinnerungen</button><button class="btn ghost" data-act="privacy">${ic('info')} Datenschutz & Hinweise</button><span class="mut small">${acctOn() ? 'Verschlüsselt auf deinen Geräten abgeglichen.' : 'Gespeichert nur auf diesem Gerät – sichere deine Daten ab und zu.'}</span></div></div>`;
 }

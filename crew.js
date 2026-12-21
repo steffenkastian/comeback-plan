@@ -138,7 +138,12 @@ function pasteSheet() {
    <form class="stack" data-form="crew-paste"><textarea id="crewIn" style="min-height:110px" placeholder="https://…#c=… oder https://…#h=…" aria-label="Link"></textarea><button class="btn hot">Übernehmen</button></form>`;
 }
 // Crew- oder Familien-Link
-const importLink = raw => (/#h=|^[zj][A-Za-z0-9_-]{40,}$/.test(String(raw || '').trim()) ? famImport(raw) : crewImport(raw));
+// Crew-, Familien- oder Geräte-Link (auch der nackte Geräte-Code geht)
+function importLink(raw) {
+  const s = String(raw || '').trim();
+  if (/#k=/.test(s) || (s.length <= 40 && akNorm(s))) return acctLinkOpen(s);
+  return /#h=|^[zj][A-Za-z0-9_-]{40,}$/.test(s) ? famImport(s) : crewImport(s);
+}
 function crewWelcome() {
   const L = S.crewLast, f = L && crewDoc().f?.[L.id];
   if (!f) return `<div class="sheet-head"><h2>Crew</h2>${closeBtn()}</div><p class="mut">Dieser Eintrag ist nicht mehr da.</p>`;
@@ -363,21 +368,23 @@ function downloadFile(name, text, type) {
 // Datenschutz und Hinweise
 function privacySheet() {
   return `<div class="sheet-head"><h2>Datenschutz & Hinweise</h2>${closeBtn()}</div>
-   <p><b>Kurz gesagt:</b> keine Anmeldung, keine Werbung, kein Tracking.</p>
-   <p>Alles, was du einträgst, liegt im Speicher dieses Browsers auf diesem Gerät. Die App lädt keine fremden Skripte oder Schriften.${syncReady() ? ' Einen Server nutzt sie nur für den Live-Abgleich von Familienplänen – siehe unten.' : ' Sie hat keinen eigenen Server.'}</p>
+   <p><b>Kurz gesagt:</b> kein Konto nötig, keine E-Mail, keine Werbung, kein Tracking.</p>
+   <p>Alles, was du einträgst, liegt im Speicher dieses Browsers auf diesem Gerät. Die App lädt keine fremden Skripte oder Schriften.${syncReady() ? ' Einen Server nutzt sie nur für den Live-Abgleich von Familienplänen und – wenn du es einschaltest – zwischen deinen eigenen Geräten. Siehe unten.' : ' Sie hat keinen eigenen Server.'}</p>
    <p>Die Seite wird über GitHub Pages ausgeliefert. Wie bei jeder Website verarbeitet der Anbieter dabei technisch notwendige Daten wie deine IP-Adresse.</p>
    <p><b>Crew-Links:</b> Wenn du deinen Stand schickst, stecken Name, Trainingszahlen, gelaufene Kilometer, Serie, Level und – falls eingeschaltet – süßfreie Tage und abgenommene Kilos im Link.</p>
    <p><b>Laufen mit GPS:</b> Den Standort fragt die App nur während eines Laufs ab. Die Strecke bleibt auf diesem Gerät und wird nirgends hingeschickt – auch nicht in Crew-Links. Die Skizze zeichnet die App selbst, ohne Kartendienst.</p>
-   <p><b>Familien-Links:</b> Darin stecken dein Name, euer Wochenplan, die Einkaufsliste, Personenzahl und Ernährung – keine Süßigkeiten, kein Gewicht, kein Training.</p>
+   <p><b>Familien-Links:</b> Darin stecken dein Name, euer Wochenplan, die Einkaufsliste, Personenzahl, Ernährung und deine ausgeschlossenen Zutaten (damit der gemeinsame Plan passt) – keine Süßigkeiten, kein Gewicht, kein Training.</p>
    ${syncReady() ? '<p><b>Live-Abgleich in der Familie:</b> Sobald ihr einen Familienplan teilt, liegt euer gemeinsamer Stand (Wochenplan, Einkaufsliste, Personen, Ernährung, Vornamen) auf einem Server von Supabase. Er wird vorher auf deinem Gerät verschlüsselt (AES-GCM); den Schlüssel gibt es nur im Familienlink, nicht auf dem Server. Wenn du den Familienplan verlässt oder hier alles löschst, wird auch dein Eintrag dort gelöscht.</p>' : ''}
-   <p>Wer einen Link hat, kann ihn lesen. Teile ihn nur mit Leuten, denen du vertraust.</p>
+   ${syncReady() ? '<p><b>Auf mehreren Geräten:</b> Erstellst du unter „Ich“ einen Geräte-Code, liegen deine Einträge (Trainings, Läufe samt GPS-Strecke, Gewicht, Süßes, Pläne, Crew, Einstellungen) zusätzlich auf dem Supabase-Server – jeder Eintrag einzeln auf deinem Gerät verschlüsselt (AES-GCM). Der Schlüssel ist dein Code; der Server kennt ihn nicht und sieht weder Inhalte noch, um welche Art Eintrag es sich handelt. „Konto löschen“ entfernt alles dort.</p>' : ''}
+   <p>Wer einen Link oder deinen Geräte-Code hat, kann die Daten darin lesen. Teile Links nur mit Leuten, denen du vertraust – den Geräte-Code mit niemandem.</p>
    <p><b>Gesundheit:</b> Die App ersetzt keine ärztliche oder ernährungsmedizinische Beratung. Nährwerte sind grobe Richtwerte. Bei Vorerkrankungen bitte vor dem Trainingsstart ärztlich abklären lassen.</p>
    ${S.confirmWipe
-     ? `<div class="note"><b>Wirklich alles löschen?</b> Trainings, Pläne, Crew, Familie und Einstellungen auf diesem Gerät sind danach weg. Sichere sie vorher mit „Daten sichern“.<div class="row" style="margin-top:12px"><button class="btn hot" data-act="wipe-yes">Ja, alles löschen</button><button class="btn ghost" data-act="wipe-no">Abbrechen</button></div></div>`
+     ? `<div class="note"><b>Wirklich alles löschen?</b> Trainings, Pläne, Crew, Familie und Einstellungen auf diesem Gerät sind danach weg. ${acctOn() ? 'Das Gerät wird dabei abgemeldet – dein Konto und deine anderen Geräte bleiben, wie sie sind.' : 'Sichere sie vorher mit „Daten sichern“.'}<div class="row" style="margin-top:12px"><button class="btn hot" data-act="wipe-yes">Ja, alles löschen</button><button class="btn ghost" data-act="wipe-no">Abbrechen</button></div></div>`
      : `<div><button class="btn ghost" data-act="wipe">${ic('trash')} Alle Daten auf diesem Gerät löschen</button></div>`}`;
 }
 function wipeLocal() {
-  famLeave(); // auch die eigene Zeile im Live-Abgleich löschen
+  // Mit Konto teilen sich deine Geräte die Familien-Zeile – dann nur dieses Gerät abmelden, nicht die Familie verlassen
+  if (acctOn()) { acctDrop(); famStop(); } else famLeave(); // sonst auch die eigene Zeile im Live-Abgleich löschen
   try { Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* kein Speicher */ }
   for (const k of Object.keys(timers)) { clearTimeout(timers[k]); delete timers[k]; }
   for (const k of Object.keys(latest)) delete latest[k];

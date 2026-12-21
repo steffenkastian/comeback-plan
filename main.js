@@ -25,6 +25,7 @@ function changed(remote) {
   memo = null;
   if (S.ready) celebrate();
   syncWatch();
+  acctWatch();
   if (remote && (typingIn('#main') || typingIn('#sheet'))) { S.pendingRender = true; return; }
   render();
 }
@@ -65,8 +66,8 @@ async function shareOrCopy(txt) {
   if (navigator.share) { try { await navigator.share({ text: txt }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   copyText(txt);
 }
-async function copyText(txt) {
-  try { await navigator.clipboard.writeText(txt); toast('Kopiert – jetzt z. B. in WhatsApp einfügen.'); }
+async function copyText(txt, msg = 'Kopiert – jetzt z. B. in WhatsApp einfügen.') {
+  try { await navigator.clipboard.writeText(txt); toast(msg); }
   catch (e) { openSheet(() => `<div class="sheet-head"><h2>Zum Kopieren</h2>${closeBtn()}</div><textarea id="copyArea" readonly style="min-height:280px">${esc(txt)}</textarea><p class="mut small">Text markieren und kopieren.</p>`); }
 }
 
@@ -113,6 +114,9 @@ const ACT = {
   'fresh-n': d => { const n = Math.max(0, Math.min(3, +d.n || 0)); if (n !== freshOn(cfg()).length) applyFresh({ freshN: n }); },
   'rx-plan': d => { const day = +$('#planDay').value, sl = $('#planSlot').value; closeSheet(); editWeek(curWeek(), w => { setMeal(w, day + sl, d.id); }); toast(`Eingeplant: ${WDL[day]}, ${SLOTL[sl]}`); },
   rxf: d => { S.rxF = d.f; render(); },
+  // Zutaten ausschließen (Allergie / mag ich nicht)
+  ing: d => { S.ingQ = ''; S.ingMine = Object.keys(ownNi()).sort((x, y) => x.localeCompare(y, 'de')); openSheet(() => ingSheet(d.id)); },
+  'ing-set': d => { setIngEx(d.n, d.v); renderSheet(); },
   // Einkaufsliste: abhaken, Zeitraum wählen, neue Liste
   shop: d => {
     let fin = false, xp = false;
@@ -209,6 +213,10 @@ const ACT = {
   'run-discard-yes': () => { if (!guard()) return; runHalt(); clearRun(); closeSheet(); render(); toast('Lauf verworfen.'); },
   'run-hand-live': () => { const r = S.run; if (r) openSheet(() => runForm({ live: true, sec: runSec(r), km: r.m >= 100 ? r.m / 1000 : 0 })); },
   'run-edit': d => { if (isRun(S.docs[d.id])) openSheet(() => runForm({ id: d.id })); },
+  // Gewicht
+  'w-open': () => openSheet(weightSheet),
+  'w-range': d => { S.wRange = d.v; renderSheet(); },
+  'w-del': d => { delWeight(d.d); renderSheet(); },
   'wo-share': d => shareOrCopy(shareText(S.docs[d.id])),
   import: () => openSheet(() => `<div class="sheet-head"><h2>Daten importieren</h2>${closeBtn()}</div><p class="mut">Füge den Text ein, den du mit „Daten sichern“ kopiert hast. Einträge mit gleichem Datum werden überschrieben.</p><textarea id="impArea" style="min-height:220px" aria-label="Gesicherte Daten"></textarea><button class="btn blue" data-act="import-go">Importieren</button>`),
   'import-go': () => {
@@ -246,6 +254,19 @@ const ACT = {
     closeSheet(); toast('Kalenderdatei erstellt – öffne sie, um die Erinnerungen hinzuzufügen.');
   },
   privacy: () => { S.confirmWipe = false; openSheet(privacySheet); },
+  // Konto per Code: auf mehreren Geräten
+  'acct-new': () => { if (guard()) openSheet(acctNewSheet); },
+  'acct-new-go': () => acctCreate(),
+  'acct-login': () => { S.akIn = ''; openSheet(acctLoginSheet); },
+  'acct-code': () => openSheet(acctCodeSheet),
+  'acct-copy': () => { if (acctOn()) copyText(akShow(S.acct.ak), 'Code kopiert – heb ihn gut auf.'); },
+  'acct-share': () => { if (acctOn()) shareOrCopy(`Mein Comeback-Plan-Code – nur für meine eigenen Geräte, nicht weitergeben:\n${acctLink(S.acct.ak)}`); },
+  'acct-sync': () => { if (!acctLive()) return; setAcct('busy'); acctRun(true).then(() => { if (S.acctSt.st === 'ok') toast('Alles abgeglichen.'); }); },
+  'acct-out': () => { S.confirmDel = null; openSheet(acctOutSheet); },
+  'acct-out-yes': () => { acctDrop(); closeSheet(); toast('Dieses Gerät ist abgemeldet. Deine Daten bleiben hier.'); },
+  'acct-del': () => { S.confirmDel = 'acct'; renderSheet(); },
+  'acct-del-no': () => { S.confirmDel = null; renderSheet(); },
+  'acct-del-yes': () => { S.confirmDel = null; acctDelete(); },
   wipe: () => { S.confirmWipe = true; renderSheet(); },
   'wipe-no': () => { S.confirmWipe = false; renderSheet(); },
   'wipe-yes': () => wipeLocal()
@@ -280,6 +301,7 @@ document.addEventListener('input', e => {
   if (/^run(KmIn|H|M|S)$/.test(t.id)) { const v = runFormRead(), el = $('#runCalc'); if (el) el.textContent = runCalcTxt(v.km, v.sec); }
   else if (t.id === 'rxQ') { S.rxQ = t.value; $('#rxList').innerHTML = rxList(); }
   else if (t.id === 'exQ') { S.exQ = t.value; $('#exList').innerHTML = exList(); }
+  else if (t.id === 'ingQ') { S.ingQ = t.value; ingFilter(); }
   else if (t.id === 'swapQ') { const q = t.value.trim().toLowerCase(); document.querySelectorAll('#swapList button').forEach(x => { x.hidden = !!q && !x.dataset.q.includes(q); }); }
   else if (t.id === 'obSweets') { S.ob.sweets = +t.value; $('#obSv').textContent = t.value; }
   else if (t.id === 'obWhy') S.ob.why = t.value;
@@ -288,7 +310,9 @@ const NUMK = ['persons', 'goal', 'rest', 'sweetStart', 'sweetTarget', 'startW', 
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
   if (d.set) {
-    let v = t.type === 'checkbox' ? t.checked : t.value; if (NUMK.includes(d.set)) v = v === '' ? null : num(v); if (d.set === 'nick' || d.set === 'why') v = String(v).trim().slice(0, d.set === 'nick' ? 24 : 200);
+    let v = t.type === 'checkbox' ? t.checked : t.value; if (NUMK.includes(d.set)) v = v === '' ? null : num(v);
+    if ((d.set === 'startW' || d.set === 'goalW') && v !== null && (v === '' || v < 30 || v > 300)) { toast('Bitte ein Gewicht zwischen 30 und 300 kg eintragen.'); t.value = cfg()[d.set] ? fmtIn(cfg()[d.set]) : ''; return; }
+    if (d.set === 'startW' || d.set === 'goalW') v = v === null ? null : Math.round(v * 10) / 10; if (d.set === 'nick' || d.set === 'why') v = String(v).trim().slice(0, d.set === 'nick' ? 24 : 200);
     if (d.set === 'diet' || d.set === 'meatMax') { applyDiet({ [d.set]: v }); toast('Plan ab heute angepasst.'); } else if (d.set === 'freshN') applyFresh({ freshN: v }); else setCfg({ [d.set]: v });
   }
   else if (t.id === 'meatMax') { applyDiet({ meatMax: +t.value }); toast(`Höchstens ${t.value}× Fleisch pro Woche – Plan ab heute angepasst.`); }
@@ -306,10 +330,8 @@ document.addEventListener('submit', e => {
     editShop(s => { s.x = [...(s.x || []), { id: Date.now().toString(36), n: v.slice(0, 60), t: Date.now() }].slice(-60); s.done = 0; });
     $('#extraIn')?.focus();
   } else if (f === 'weight') {
-    const v = num($('#wIn').value);
-    if (!v || v < 30 || v > 300) { toast('Bitte ein Gewicht zwischen 30 und 300 kg eintragen.'); return; }
-    editDay(ymd(new Date()), x => { x.w = Math.round(v * 10) / 10; });
-    toast('Gewicht eingetragen.');
+    saveWeight(e.target);
+    if (S.sheet) renderSheet(); // nach Enter bleibt der Cursor im Feld – das Fenster trotzdem auffrischen
   } else if (f === 'crew-name') {
     const v = $('#crewName').value.trim().slice(0, 24);
     if (!v) { toast('Gib einen Namen ein, damit deine Freunde dich erkennen.'); return; }
@@ -318,6 +340,8 @@ document.addEventListener('submit', e => {
     if (nx === 'famname') toast('Gespeichert – die anderen sehen jetzt deinen Namen.'); else if (nx === 'fam') shareFam(); else shareCrew();
   } else if (f === 'run') {
     submitRun(e.target);
+  } else if (f === 'acct-login') {
+    acctJoin($('#akIn').value);
   } else if (f === 'crew-paste') {
     const raw = $('#crewIn').value; closeSheet(); importLink(raw);
   } else if (f === 'custom-ex') {
@@ -329,7 +353,7 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet) closeSheet(); });
 document.addEventListener('focusout', () => setTimeout(() => { if (S.pendingRender && !typingIn('#main') && !typingIn('#sheet')) { S.pendingRender = false; render(); } }, 60));
-const isLink = h => h.startsWith('#c=') || h.startsWith('#h=');
+const isLink = h => h.startsWith('#c=') || h.startsWith('#h=') || h.startsWith('#k=');
 addEventListener('hashchange', () => {
   if (isLink(location.hash)) { if (S.ready) importLink(location.hash); else S.incoming = location.hash; return; }
   const v = viewFromHash(); if (v && v !== S.view) { S.view = v; closeSheet(); render(); scrollTo(0, 0); } });
@@ -352,6 +376,7 @@ function banner(t) { const b = $('#banner'); b.textContent = t; b.hidden = !t; }
 function localMode() {
   let ok = true;
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(LS)) S.docs[k.slice(LS.length)] = JSON.parse(localStorage.getItem(k)); } } catch (e) { ok = false; }
+  acctLoad(); // Konto-Code liegt getrennt von den Daten
   // Früher landeten importierte Daten und das laufende Training versehentlich unter "p:…": einmalig umziehen.
   // Das alte "p:active" wurde nie gelesen und nach dem Training nicht gelöscht – es wird verworfen.
   for (const k of Object.keys(S.docs)) if (k.startsWith('p:')) {
@@ -370,15 +395,16 @@ function localMode() {
 }
 function boot() {
   if (isLink(location.hash)) S.incoming = location.hash;
-  S.view = S.incoming ? (S.incoming.startsWith('#h=') ? 'essen' : 'crew') : viewFromHash() || 'heute';
+  S.view = S.incoming ? (S.incoming.startsWith('#h=') ? 'essen' : S.incoming.startsWith('#k=') ? 'ich' : 'crew') : viewFromHash() || 'heute';
   render();
   localMode();
   syncKick();
+  acctKick();
   if (S.incoming) { const inc = S.incoming; S.incoming = null; importLink(inc); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 // Beim Schließen oder Wechseln der App alles sofort sichern
-addEventListener('pagehide', () => { flushAll(); syncHide(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { runHidden(); flushAll(); syncHide(); } else { runVisible(); syncKick(); } });
-addEventListener('online', syncKick);
+addEventListener('pagehide', () => { flushAll(); syncHide(); acctHide(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { runHidden(); flushAll(); syncHide(); acctHide(); } else { runVisible(); syncKick(); acctKick(); } });
+addEventListener('online', () => { syncKick(); acctKick(); });
 boot();

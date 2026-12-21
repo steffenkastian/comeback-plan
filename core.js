@@ -63,7 +63,13 @@ const IC = {
   run: 'M15 6.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM13.6 8.6L11 14l3.2 2.6L13 21M11 14l-3 3.2H4.5M7.6 11.4l2.6-2.7 3.4-.1 2.4 3 2.8.6',
   pause: 'M8.5 5v14M15.5 5v14',
   eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
-  eyeoff: 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2'
+  eyeoff: 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2',
+  alert: 'M12 3.5L2.5 20h19zM12 10v4.5M12 17.5h.01',
+  ban: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8',
+  devices: 'M3 5h13v9H3zM7 18h5M9.5 14v4M17 9h4v11h-4zM19 17.5h.01',
+  cloud: 'M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5z',
+  sync: 'M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4',
+  trend: 'M3 17l6-6 4 4 8-8M15 7h6v6'
 };
 const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n] || ''}"/></svg>`;
 const closeBtn = (act = 'close') => `<button class="ib" data-act="${act}" aria-label="Schließen">${ic('x')}</button>`;
@@ -108,10 +114,10 @@ const S = {
   pendingRender: false, prev: null
 };
 
-const DEF = { persons: 1, diet: 'alles', meatMax: 2, freshN: 2, shopDays: 7, slots: { f: true, m: true, a: true, s: true }, lunchRest: true, goal: 3, days: [0, 2, 4], prog: 'gk3', rest: 90, sweetStart: 4, sweetTarget: 1, sweetFrom: null, why: '', startW: null, goalW: null, share: { on: true, sugar: true, weight: false }, nick: '', fav: [], no: [], onboarded: false, showPast: false };
+const DEF = { persons: 1, diet: 'alles', meatMax: 2, freshN: 2, shopDays: 7, slots: { f: true, m: true, a: true, s: true }, lunchRest: true, goal: 3, days: [0, 2, 4], prog: 'gk3', rest: 90, sweetStart: 4, sweetTarget: 1, sweetFrom: null, why: '', startW: null, goalW: null, share: { on: true, sugar: true, weight: false }, nick: '', fav: [], no: [], noIng: {}, onboarded: false, showPast: false };
 function cfg() {
-  const s = S.docs.settings || {};
-  return { ...DEF, ...s, slots: { ...DEF.slots, ...(s.slots || {}) }, share: { ...DEF.share, ...(s.share || {}) }, fav: [...(s.fav || [])], no: [...(s.no || [])], days: [...(s.days || DEF.days)] };
+  const s = S.docs.settings || {}, ni = s.noIng && typeof s.noIng === 'object' && !Array.isArray(s.noIng) ? s.noIng : {};
+  return { ...DEF, ...s, slots: { ...DEF.slots, ...(s.slots || {}) }, share: { ...DEF.share, ...(s.share || {}) }, fav: [...(s.fav || [])], no: [...(s.no || [])], noIng: { ...ni }, days: [...(s.days || DEF.days)] };
 }
 function guard() {
   if (S.ready) return true;

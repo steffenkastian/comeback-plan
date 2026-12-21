@@ -92,7 +92,7 @@ function syncFail(e) {
 }
 
 // Was dieses Gerät zuletzt hochgeladen hat – ändert sich der gemeinsame Stand oder der Name, wird neu hochgeladen
-const syncSig = () => famStateLocal() + '|' + String(cfg().nick || '').trim();
+const syncSig = () => famStateLocal() + '|' + String(cfg().nick || '').trim() + '|' + JSON.stringify(ownNi());
 
 let pushing = null, pushAgain = false;
 function syncPush(opt = {}) {
@@ -199,17 +199,21 @@ function syncHide() {
 }
 
 // Familie verlassen: lokal sofort, auf dem Server, sobald es geht
-function syncLeaveHk(hk) {
-  const cid = cfg().cid, tok = cfg().stok;
-  if (!syncReady() || !HK_RE.test(String(hk || '')) || !cid || !tok) return;
+function famLeaveAs(hk, cid, tok) {
+  if (!syncReady() || !HK_RE.test(String(hk || '')) || !ID_RE.test(String(cid || '')) || !tok) return;
   famIds(hk).then(({ sid }) => rpc('fam_leave', { p_hid: sid, p_cid: cid, p_tok: tok }, { timeout: 8000, keepalive: true })).catch(() => { /* bleibt liegen und wird aufgeräumt */ });
+}
+const syncLeaveHk = hk => famLeaveAs(hk, cfg().cid, cfg().stok);
+// Live-Abgleich auf diesem Gerät anhalten (Server-Zeile bleibt)
+function famStop() {
+  rtClose(); clearTimeout(pollT); clearTimeout(watchT); clearTimeout(soonT);
+  S.sync = { st: '', t: 0, err: '' };
 }
 function famLeave() {
   const f = famDoc();
   if (!f) return;
-  rtClose(); clearTimeout(pollT); clearTimeout(watchT); clearTimeout(soonT);
+  famStop();
   if (f.hk) syncLeaveHk(f.hk);
-  S.sync = { st: '', t: 0, err: '' };
   del('fam');
 }
 

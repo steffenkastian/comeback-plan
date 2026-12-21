@@ -83,6 +83,7 @@ function famPayload(withKey = false) {
   return {
     v: 2, id: myCid(), n: String(c.nick || '').trim().slice(0, 24), t: Date.now(),
     ...(withKey && HK_RE.test(String(hk || '')) ? { k: hk } : {}),
+    ni: ownNi(c), // eigene ausgeschlossene Zutaten – gelten für den gemeinsamen Plan
     m: famMembers().slice(0, 11).map(m => [m.id, m.n]),
     c: { t: msT(c.hhT), ...hhOf(c) }, w,
     s: s.lid ? { l: s.lid, nt: msT(s.nt), f: s.from, d: s.days, ft: msT(s.ft), c: sc, x: (s.x || []).map(x => [x.id, x.n, msT(x.t)]), xd: Object.fromEntries(Object.entries(s.xd || {}).map(([k, t]) => [k, msT(t)])) } : null
@@ -115,8 +116,11 @@ function cleanFam(o) {
     s = { l: String(s0.l), nt: ts(s0.nt), f: String(s0.f), d: n(s0.d, 1, SHOP_MAX, 7), ft: ts(s0.ft), c: sc, x, xd };
   }
   const c = obj(o.c);
+  // Ausgeschlossene Zutaten: nur bekannte Zutaten, nur a (Allergie) oder d (mag ich nicht). Fehlt das Feld (ältere App), bleibt der alte Stand
+  let ni = null;
+  if (o.ni && typeof o.ni === 'object' && !Array.isArray(o.ni)) { ni = {}; for (const [k, v] of Object.entries(o.ni).slice(0, 200)) if (safeKey(k) && Object.prototype.hasOwnProperty.call(D.ing, k) && (v === 'a' || v === 'd')) ni[k] = v; }
   return {
-    id: String(o.id), n: T(o.n, 24) || 'Familie', t: ts(o.t), k: HK_RE.test(String(o.k || '')) ? String(o.k) : '',
+    id: String(o.id), n: T(o.n, 24) || 'Familie', t: ts(o.t), k: HK_RE.test(String(o.k || '')) ? String(o.k) : '', ni,
     m: (Array.isArray(o.m) ? o.m : []).slice(0, 12).filter(a => Array.isArray(a) && ID_RE.test(String(a[0])) && safeKey(String(a[0]))).map(a => [String(a[0]), T(a[1], 24) || 'Familie']),
     c: { t: ts(c.t), p: n(c.p, 1, 8, 1), sl: [...new Set(String(c.sl || '').split(''))].filter(k => BASE_SLOTS.includes(k)).join(''), lr: c.lr ? 1 : 0, d: DIETS.some(x => x[0] === c.d) ? c.d : 'alles', mm: n(c.mm, 0, 4, 2), fn: n(c.fn, 0, 3, 2) },
     w, s
@@ -131,7 +135,8 @@ function famMerge(p, opt = {}) {
   const me = myCid(), hadMembers = inFam();
   editFam(f => {
     if (!live && f.bl?.includes(p.id)) f.bl = f.bl.filter(x => x !== p.id); // wer selbst einen Link schickt, ist wieder dabei
-    f.m[p.id] = { n: p.n, t: p.t };
+    const ni = p.ni || f.m[p.id]?.ni;
+    f.m[p.id] = { n: p.n, t: p.t, ...(ni && Object.keys(ni).length ? { ni } : {}) };
     for (const [id, nm] of p.m) if (id !== me && id !== p.id && !f.m[id] && !(f.bl || []).includes(id)) f.m[id] = { n: nm, t: 0 };
     f.got = Date.now();
     // Live-Haushalt aus dem Link übernehmen – außer man hat schon einen eigenen mit anderen Mitgliedern
@@ -277,8 +282,8 @@ function famSheet() {
     ? '<li>Tippe auf <b>Plan schicken</b> und teile den Link, zum Beispiel per WhatsApp.</li><li>Wer ihn öffnet, ist dabei: gleicher Wochenplan, gleiche Einkaufsliste, gleiche Personenzahl, Ernährung und Obst-Snacks.</li><li>Ab dann gleicht die App von selbst ab. Tauscht jemand ein Gericht oder hakt im Supermarkt etwas ab, sehen es alle nach wenigen Sekunden.</li>'
     : '<li>Tippe auf <b>Plan schicken</b> und teile den Link, zum Beispiel per WhatsApp.</li><li>Wer ihn öffnet, bekommt euren Wochenplan, die Einkaufsliste, Personenzahl, Ernährung und Obst-Snacks.</li><li>Ändert jemand etwas – Gericht tauschen, abhaken, Artikel ergänzen –, einfach wieder schicken. Die App führt alles zusammen, die neueste Änderung gewinnt.</li>';
   const priv = canLive
-    ? 'Für den Live-Abgleich liegt euer Stand auf einem Server (Supabase) – vorher auf deinem Gerät verschlüsselt. Den Schlüssel gibt es nur in eurem Link, der Server kann nichts lesen. Darin stehen nur Wochenplan, Einkaufsliste, Personen, Ernährung und Vornamen – keine Süßigkeiten, kein Gewicht, kein Training. Wer den Link hat, gehört dazu.'
-    : 'Es gibt keinen Server: Der Stand reist im Link. Darin stehen nur Wochenplan, Einkaufsliste, Personen, Ernährung und dein Name – keine Süßigkeiten, kein Gewicht, kein Training.';
+    ? 'Für den Live-Abgleich liegt euer Stand auf einem Server (Supabase) – vorher auf deinem Gerät verschlüsselt. Den Schlüssel gibt es nur in eurem Link, der Server kann nichts lesen. Darin stehen nur Wochenplan, Einkaufsliste, Personen, Ernährung, ausgeschlossene Zutaten und Vornamen – keine Süßigkeiten, kein Gewicht, kein Training. Wer den Link hat, gehört dazu.'
+    : 'Es gibt keinen Server: Der Stand reist im Link. Darin stehen nur Wochenplan, Einkaufsliste, Personen, Ernährung, ausgeschlossene Zutaten und dein Name – keine Süßigkeiten, kein Gewicht, kein Training.';
   const [cls, txt] = live ? syncLabel() : ['', ''];
   return `<div class="sheet-head"><h2>Gemeinsam planen</h2>${closeBtn()}</div>
    <p class="mut">Für Paare, Familien und WGs: alle sehen denselben Wochenplan und dieselbe Einkaufsliste. Wer einkauft, hakt ab – wer kocht, sieht das Rezept.</p>
