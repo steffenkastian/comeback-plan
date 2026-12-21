@@ -46,11 +46,13 @@ V.heute = () => {
 
 function trainCta() {
   if (S.active) return `<div class="row"><button class="btn hot big" data-act="go" data-v="training">${ic('play')} Training läuft – weiter</button></div>`;
+  if (S.run) return `<div class="row"><button class="btn hot big" data-act="go" data-v="laufen">${ic('run')} Lauf läuft – weiter</button></div>`;
   const c = cfg(), p = curProg(), di = nextDayIdx(p), day = p.days[di] || p.days[0], now = new Date();
   const planned = c.days.includes(dow(now)), done = stats().woDays[ymd(now)];
   const txt = done ? 'Heute schon trainiert. Stark!' : planned ? `Heute ist Trainingstag: <b>${esc(day.n)}</b>` : `Nächstes Training: <b>${esc(day.n)}</b>`;
   const hp = p.id === 'home' ? null : progs().find(x => x.id === 'home');
-  const home = hp && !done ? `<p class="small mut">Kein Studio heute? <button class="linkbtn" data-act="wo-start" data-p="home" data-d="${nextDayIdx(hp)}">20 Minuten zuhause</button> zählen auch.</p>` : '';
+  const run = '<button class="linkbtn" data-act="go" data-v="laufen">eine Runde laufen</button>';
+  const home = done ? '' : hp ? `<p class="small mut">Kein Studio heute? <button class="linkbtn" data-act="wo-start" data-p="home" data-d="${nextDayIdx(hp)}">20 Minuten zuhause</button> oder ${run} zählen auch.</p>` : `<p class="small mut">Lieber raus? Auch ${run} zählt als Training.</p>`;
   return `<p>${txt}</p><div class="row"><button class="btn ${planned && !done ? 'hot' : 'white'} big" data-act="wo-start" data-d="${di}">${ic('play')} Training starten</button><a class="btn ghost" href="#training">Trainingsplan</a></div>${home}`;
 }
 
@@ -150,12 +152,13 @@ V.ich = () => {
    <div class="bar" style="height:14px"><i style="width:${((st.xp - base) / (nxt - base)) * 100}%"></i></div>
    <div class="hero-stats" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
      <div class="hs"><span class="num">${st.wo}</span>Trainings</div>
+     ${st.runs.length ? `<div class="hs"><span class="num">${fmt(st.km, 1)}</span>km gelaufen</div>` : ''}
      <div class="hs"><span class="num">${st.prs}</span>Rekorde</div>
      <div class="hs"><span class="num">${st.sfDays}</span>süßfreie Tage</div>
      <div class="hs"><span class="num">${st.mealsDone}</span>Mahlzeiten nach Plan</div>
      <div class="hs"><span class="num">${st.bestStreak}</span>beste Serie (Wochen)</div>
    </div>
-   <p class="mut small">XP gibt's für: Training 100 (+3 pro Satz, +50 pro Rekord) · Wochenziel 50 · süßfreier Tag 30 · Heißhunger überstanden 25 · Mahlzeit nach Plan 10 · Obst & Rohkost 5 · Einkauf erledigt 50 · Süß-Budget einer Woche gehalten 100.</p>
+   <p class="mut small">XP gibt's für: Training 100 (+3 pro Satz, +50 pro Rekord) · Lauf 100 (+10 pro km, +50 pro Rekord) · Wochenziel 50 · süßfreier Tag 30 · Heißhunger überstanden 25 · Mahlzeit nach Plan 10 · Obst & Rohkost 5 · Einkauf erledigt 50 · Süß-Budget einer Woche gehalten 100.</p>
   </div></section>
   <section class="sec"><div class="wrap stack" style="gap:16px">
    <div class="card"><div class="row"><h3>Abzeichen</h3><span class="sp mut">${st.badges.length} von ${D.badges.length}</span></div><div class="badges">${D.badges.map(b => { const on = st.badges.includes(b.id); return `<div class="badge ${on ? '' : 'lock'}"><span class="medal">${ic(on ? b.ic : 'lock', 'lg')}</span><b>${b.n}</b><small>${b.d}</small></div>`; }).join('')}</div></div>

@@ -33,16 +33,17 @@ Keine Anmeldung, kein Download, keine Werbung. Läuft im Browser auf Handy und C
 - Fertige Pläne: Ganzkörper für den Wiedereinstieg, Oberkörper/Unterkörper, Push/Pull/Beine, Turner-Kraft und **Zuhause · 20 Minuten** ohne Geräte
 - Gym-Logbuch mit über 50 Übungen, Pausentimer mit Ton und Vorschlägen für das nächste Gewicht
 - Persönliche Rekorde, Verlauf und Statistik pro Übung; eigene Pläne zusammenstellen
+- **Laufen:** Strecke per GPS aufzeichnen (solange die App offen ist – der Bildschirm bleibt dafür an) oder Kilometer und Zeit von Hand eintragen. Tempo, Kilometer pro Woche, längster Lauf, bestes Tempo und eine Skizze der Strecke. Jeder Lauf zählt fürs Wochenziel
 
 **Crew – zusammen dranbleiben**
 - Wochenstand per Link teilen, zum Beispiel in der WhatsApp-Gruppe. Wer den Link öffnet, hat dich in seiner Crew und schickt seinen Stand zurück
 - Gemeinsame Wochen-Challenge, Rangliste (Trainings, Volumen, süßfreie Tage, XP, Serie) und Feed
 - Freunden „Feuer geben“ – es reist mit dem nächsten Link
 - **Wochenkarte als Bild** für die Instagram-Story oder die Gruppe
-- Ganz ohne Server: Der Stand steckt im Link. Geteilt werden nur Name, Trainings, Serie, Level und – wenn gewünscht – süßfreie Tage und abgenommene Kilos
+- Ganz ohne Server: Der Stand steckt im Link. Geteilt werden nur Name, Trainings, gelaufene Kilometer, Serie, Level und – wenn gewünscht – süßfreie Tage und abgenommene Kilos
 
 **Motivation**
-- Wochenring, Serien, XP, Levels und 28 Abzeichen
+- Wochenring, Serien, XP, Levels und 32 Abzeichen
 - Erinnerungen für Trainingstage, Heißhunger-Zeit und den Crew-Sonntag als Kalenderdatei
 - Gewichtsverlauf und 12-Wochen-Übersicht
 
@@ -55,7 +56,7 @@ Danach startet die App wie eine normale App und funktioniert auch ohne Netz. Cre
 
 ## Deine Daten
 
-Alles bleibt **auf deinem Gerät** im Browser-Speicher. Es gibt keine Konten, kein Tracking und keine externen Schriften oder Skripte. Crew-Stände reisen nur in den Links, die du selbst verschickst. Einzige Ausnahme ist der Live-Abgleich von Familienplänen: Dafür liegt der gemeinsame Stand (Wochenplan, Einkaufsliste, Personen, Ernährung, Vornamen) verschlüsselt bei Supabase. Süßigkeiten, Gewicht und Training verlassen nie das Gerät. Unter **Ich → Daten sichern** kannst du eine Sicherung als Text kopieren und auf einem anderen Gerät wieder importieren. Unter **Ich → Datenschutz & Hinweise** lässt sich alles mit einem Tipp löschen.
+Alles bleibt **auf deinem Gerät** im Browser-Speicher. Es gibt keine Konten, kein Tracking und keine externen Schriften oder Skripte. Crew-Stände reisen nur in den Links, die du selbst verschickst. Einzige Ausnahme ist der Live-Abgleich von Familienplänen: Dafür liegt der gemeinsame Stand (Wochenplan, Einkaufsliste, Personen, Ernährung, Vornamen) verschlüsselt bei Supabase. Süßigkeiten, Gewicht und Training verlassen nie das Gerät – auch GPS-Strecken von Läufen nicht. Unter **Ich → Daten sichern** kannst du eine Sicherung als Text kopieren und auf einem anderen Gerät wieder importieren. Unter **Ich → Datenschutz & Hinweise** lässt sich alles mit einem Tipp löschen.
 
 Hinweis: Wenn du die Browserdaten löschst, sind auch die App-Daten weg – also ab und zu sichern.
 

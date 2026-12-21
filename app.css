@@ -246,6 +246,20 @@ details.vorrat summary{min-height:48px;display:flex;align-items:center;font-weig
 .hist .dt b{display:block;font:700 24px/1 var(--f);letter-spacing:-.03em}
 .hist .i{color:var(--hot)}
 
+/* Laufen */
+.runnums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:760px}
+.runnums div{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:16px 18px;font-size:14px;color:rgba(255,255,255,.72)}
+.runnums .num{display:block;font-size:clamp(34px,7vw,46px);color:#fff;font-weight:600;margin-bottom:6px}
+.runnums .big{grid-column:1/-1;text-align:center;padding:22px 18px 20px;font-size:15px}
+.runnums .big .num{font-size:clamp(78px,20vw,132px);font-weight:650}
+.gps{display:inline-flex;align-items:center;font-weight:600;font-size:14px;background:rgba(255,255,255,.1);border-radius:99px;padding:8px 14px;white-space:nowrap}
+.route{display:block;width:100%;height:auto;max-height:340px;color:var(--band);background:var(--soft);border-radius:16px}
+.route .st{fill:var(--leaf)}
+.route .en{fill:var(--hot)}
+.runtime{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.runtime label{display:flex;align-items:center;gap:6px;font-weight:500;font-size:14px;color:var(--mut)}
+.runtime input{text-align:center;font-weight:700;padding:10px 6px}
+
 /* Crew */
 .av{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:#fff;font:700 16px/1 var(--f);flex:none}
 .feed{display:flex;flex-direction:column;gap:10px}

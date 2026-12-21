@@ -32,16 +32,16 @@ function myCid() {
 
 function myWeek() {
   const c = cfg(), st = stats(), wk = weekKey(new Date()), ws = st.weeks[wk] || {};
-  return { wk, goal: c.goal, wo: ws.wo || 0, vol: Math.round(ws.vol || 0), sf: ws.sf || 0, xpw: ws.xp || 0, crave: ws.crave || 0, streak: st.streak, lvl: st.level, tot: st.wo, lost: st.lost || 0 };
+  return { wk, goal: c.goal, wo: ws.wo || 0, vol: Math.round(ws.vol || 0), km: Math.round((ws.km || 0) * 10) / 10, sf: ws.sf || 0, xpw: ws.xp || 0, crave: ws.crave || 0, streak: st.streak, lvl: st.level, tot: st.wo, lost: st.lost || 0 };
 }
 
 // Was im Link steckt
 function myPayload() {
   const c = cfg(), w = myWeek();
   const r = stats().wos.filter(x => weekKey(parseYmd(x.d)) === w.wk).slice(-3).reverse()
-    .map(x => ({ a: String(x.name || 'Training').slice(0, 40), t: x.t1 || x.t0, b: `${x.n || 0} Sätze · ${fmt(x.vol || 0, 0)} kg`, pr: (x.prs || []).slice(0, 3) }));
+    .map(x => ({ a: String(isRun(x) ? 'Laufen' : x.name || 'Training').slice(0, 40), t: x.t1 || x.t0, b: woLine(x), pr: (x.prs || []).slice(0, 3) }));
   const f = Object.entries(crewDoc().fire || {}).filter(([, wk]) => wk === w.wk).map(([id]) => id).slice(0, 30);
-  return { v: 1, id: myCid(), n: String(c.nick || '').trim().slice(0, 24), wk: w.wk, goal: w.goal, wo: w.wo, vol: w.vol,
+  return { v: 1, id: myCid(), n: String(c.nick || '').trim().slice(0, 24), wk: w.wk, goal: w.goal, wo: w.wo, vol: w.vol, km: w.km,
     sf: c.share.sugar ? w.sf : null, xpw: w.xpw, streak: w.streak, lvl: w.lvl, tot: w.tot,
     lost: c.share.weight && w.lost > 0 ? Math.round(w.lost * 10) / 10 : null, r, f, t: Date.now() };
 }
@@ -65,7 +65,7 @@ function cleanPayload(o) {
   const id = String(o.id || '');
   if (!ID_RE.test(id) || !/^\d{4}-\d{2}-\d{2}$/.test(String(o.wk))) return null;
   return {
-    id, n: T(o.n, 24) || 'Crew-Mitglied', wk: String(o.wk), goal: N(o.goal, 14) || 3, wo: N(o.wo, 50), vol: N(o.vol, 1e7),
+    id, n: T(o.n, 24) || 'Crew-Mitglied', wk: String(o.wk), goal: N(o.goal, 14) || 3, wo: N(o.wo, 50), vol: N(o.vol, 1e7), km: N(o.km, 1e4),
     sf: o.sf == null ? null : N(o.sf, 7), xpw: N(o.xpw, 1e5), streak: N(o.streak, 1000), lvl: N(o.lvl, 500) || 1, tot: N(o.tot, 1e5),
     lost: o.lost == null ? null : N(o.lost, 300),
     r: (Array.isArray(o.r) ? o.r : []).slice(0, 3).map(x => ({ a: T(x?.a, 40) || 'Training', t: N(x?.t, 4e12), b: T(x?.b, 60), pr: (Array.isArray(x?.pr) ? x.pr : []).slice(0, 3).map(p => T(p, 40)) })),
@@ -109,6 +109,7 @@ function shareCrew() {
   if (!String(cfg().nick || '').trim()) { openSheet(nameSheet); return; }
   const c = cfg(), w = myWeek(), n = String(c.nick).trim();
   const bits = [`${w.wo}/${w.goal} Trainings`];
+  if (w.km) bits.push(`${fmt(w.km, 1)} km gelaufen`);
   if (c.share.sugar) bits.push(`${w.sf} ${w.sf === 1 ? 'süßfreier Tag' : 'süßfreie Tage'}`);
   if (w.streak) bits.push(`${w.streak} ${w.streak === 1 ? 'Woche' : 'Wochen'} in Folge`);
   const txt = `${gen(n)} Comeback-Woche (KW ${isoWeek(new Date())}): ${bits.join(' · ')}.\nÖffne den Link, dann bin ich in deiner Crew – und schick mir deinen Stand zurück:\n${crewLink()}`;
@@ -153,14 +154,14 @@ function crewWelcome() {
      : `<div class="card hotcard"><b class="kicker">${CLAIM}</b><p>${esc(f.n)} nutzt Comeback-Plan: Wochenplan mit schnellen Gerichten, Einkaufsliste, ein sanftes Süß-Budget und Training mit Levels. Kostenlos und ohne Anmeldung.</p><div><button class="btn hot" data-act="crew-start">Selbst starten – dauert 30 Sekunden</button></div></div>`}
    <p class="mut small">Nutzt du die App vom Home-Bildschirm? Dann kopier den Link und füge ihn dort unter Crew → „Link einfügen“ ein.</p>`;
 }
-const feedPost = (id, n, r, me) => `<div class="post">${avF(id, n)}<div class="body"><div><b>${esc(me ? 'Du' : n)}</b> ${me ? 'hast' : 'hat'} <b>${esc(r.a)}</b> trainiert</div><span class="mut small">${esc(r.b)}</span>${r.pr?.length ? `<br><span class="sug">${ic('star', 'sm')} Rekord: ${r.pr.map(esc).join(', ')}</span>` : ''}${r.t ? `<div class="mut small" style="margin-top:6px">${ago(r.t)}</div>` : ''}</div></div>`;
+const feedPost = (id, n, r, me) => `<div class="post">${avF(id, n)}<div class="body"><div><b>${esc(me ? 'Du' : n)}</b> ${r.a === 'Laufen' ? `${me ? 'warst' : 'war'} <b>laufen</b>` : `${me ? 'hast' : 'hat'} <b>${esc(r.a)}</b> trainiert`}</div><span class="mut small">${esc(r.b)}</span>${r.pr?.length ? `<br><span class="sug">${ic('star', 'sm')} Rekord: ${r.pr.map(esc).join(', ')}</span>` : ''}${r.t ? `<div class="mut small" style="margin-top:6px">${ago(r.t)}</div>` : ''}</div></div>`;
 function friendSheet(id) {
   const f = crewDoc().f?.[id];
   if (!f) return `<div class="sheet-head"><h2>Nicht mehr in der Crew</h2>${closeBtn()}</div>`;
   const cur = f.wk === weekKey(new Date()), on = fired(f.id);
   return `<div class="sheet-head">${avF(f.id, f.n)}<h2>${esc(f.n)}</h2>${closeBtn()}</div>
    <p class="mut">Level ${fmt(f.lvl, 0)} · Stand: ${ago(f.t)}${cur ? '' : ' · noch kein Stand für diese Woche'}</p>
-   <div class="kv">${cur ? `<div><span class="num">${fmt(f.wo, 0)}/${fmt(f.goal, 0)}</span>Trainings diese Woche</div>${f.sf != null ? `<div><span class="num">${fmt(f.sf, 0)}</span>süßfreie Tage</div>` : ''}<div><span class="num">${fmt(f.xpw, 0)}</span>XP diese Woche</div>` : ''}<div><span class="num">${fmt(f.streak, 0)}</span>Wochen in Folge</div><div><span class="num">${fmt(f.tot, 0)}</span>Trainings insgesamt</div>${f.lost ? `<div><span class="num">−${fmt(f.lost)}</span>kg seit Start</div>` : ''}</div>
+   <div class="kv">${cur ? `<div><span class="num">${fmt(f.wo, 0)}/${fmt(f.goal, 0)}</span>Trainings diese Woche</div>${f.sf != null ? `<div><span class="num">${fmt(f.sf, 0)}</span>süßfreie Tage</div>` : ''}<div><span class="num">${fmt(f.xpw, 0)}</span>XP diese Woche</div>${f.km ? `<div><span class="num">${fmt(f.km, 1)}</span>km gelaufen</div>` : ''}` : ''}<div><span class="num">${fmt(f.streak, 0)}</span>Wochen in Folge</div><div><span class="num">${fmt(f.tot, 0)}</span>Trainings insgesamt</div>${f.lost ? `<div><span class="num">−${fmt(f.lost)}</span>kg seit Start</div>` : ''}</div>
    ${f.r.length ? `<div class="feed">${f.r.map(r => feedPost(f.id, f.n, r)).join('')}</div>` : ''}
    <div class="row"><button class="fire ${on ? 'on' : ''}" data-act="crew-fire" data-id="${esc(f.id)}" aria-pressed="${on}">${ic('flame', 'sm')} ${on ? 'Feuer gegeben' : 'Feuer geben'}</button><span class="sp"></span>
    ${S.confirmDel === 'crew:' + f.id ? `<button class="btn hot" data-act="crew-del-yes" data-id="${esc(f.id)}">Wirklich entfernen</button>` : `<button class="btn ghost" data-act="crew-del" data-id="${esc(f.id)}">${ic('trash')} Aus Crew entfernen</button>`}</div>`;
@@ -179,7 +180,7 @@ function crewLocalView() {
   const lb = rows.filter(r => !(k === 'sf' && r.sf == null)).map(r => [r, val(r, k)]).sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...lb.map(x => x[1]));
   const feed = [...fs.flatMap(f => f.r.map(r => ({ ...r, id: f.id, n: f.n }))),
-    ...stats().wos.slice(-5).map(w => ({ a: w.name, t: w.t1 || w.t0, b: `${w.n || 0} Sätze · ${fmt(w.vol || 0, 0)} kg`, pr: (w.prs || []).slice(0, 3), id: myId, n: c.nick || 'Du', me: true }))]
+    ...stats().wos.slice(-5).map(w => ({ a: isRun(w) ? 'Laufen' : w.name, t: w.t1 || w.t0, b: woLine(w), pr: (w.prs || []).slice(0, 3), id: myId, n: c.nick || 'Du', me: true }))]
     .sort((a, b) => b.t - a.t).slice(0, 12);
   return `<section class="band"><div class="wrap stack" style="gap:14px">
     <h1>Deine Crew</h1>
@@ -365,7 +366,8 @@ function privacySheet() {
    <p><b>Kurz gesagt:</b> keine Anmeldung, keine Werbung, kein Tracking.</p>
    <p>Alles, was du einträgst, liegt im Speicher dieses Browsers auf diesem Gerät. Die App lädt keine fremden Skripte oder Schriften.${syncReady() ? ' Einen Server nutzt sie nur für den Live-Abgleich von Familienplänen – siehe unten.' : ' Sie hat keinen eigenen Server.'}</p>
    <p>Die Seite wird über GitHub Pages ausgeliefert. Wie bei jeder Website verarbeitet der Anbieter dabei technisch notwendige Daten wie deine IP-Adresse.</p>
-   <p><b>Crew-Links:</b> Wenn du deinen Stand schickst, stecken Name, Trainingszahlen, Serie, Level und – falls eingeschaltet – süßfreie Tage und abgenommene Kilos im Link.</p>
+   <p><b>Crew-Links:</b> Wenn du deinen Stand schickst, stecken Name, Trainingszahlen, gelaufene Kilometer, Serie, Level und – falls eingeschaltet – süßfreie Tage und abgenommene Kilos im Link.</p>
+   <p><b>Laufen mit GPS:</b> Den Standort fragt die App nur während eines Laufs ab. Die Strecke bleibt auf diesem Gerät und wird nirgends hingeschickt – auch nicht in Crew-Links. Die Skizze zeichnet die App selbst, ohne Kartendienst.</p>
    <p><b>Familien-Links:</b> Darin stecken dein Name, euer Wochenplan, die Einkaufsliste, Personenzahl und Ernährung – keine Süßigkeiten, kein Gewicht, kein Training.</p>
    ${syncReady() ? '<p><b>Live-Abgleich in der Familie:</b> Sobald ihr einen Familienplan teilt, liegt euer gemeinsamer Stand (Wochenplan, Einkaufsliste, Personen, Ernährung, Vornamen) auf einem Server von Supabase. Er wird vorher auf deinem Gerät verschlüsselt (AES-GCM); den Schlüssel gibt es nur im Familienlink, nicht auf dem Server. Wenn du den Familienplan verlässt oder hier alles löschst, wird auch dein Eintrag dort gelöscht.</p>' : ''}
    <p>Wer einen Link hat, kann ihn lesen. Teile ihn nur mit Leuten, denen du vertraust.</p>
@@ -379,7 +381,8 @@ function wipeLocal() {
   try { Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* kein Speicher */ }
   for (const k of Object.keys(timers)) { clearTimeout(timers[k]); delete timers[k]; }
   for (const k of Object.keys(latest)) delete latest[k];
-  S.docs = {}; S.active = null; S.rest = null; S.confirmWipe = false; S.prev = null;
+  runHalt();
+  S.docs = {}; S.active = null; S.run = null; S.rest = null; S.confirmWipe = false; S.prev = null;
   hideRest(); closeSheet(); go('heute'); changed();
   toast('Alle Daten auf diesem Gerät wurden gelöscht.');
 }

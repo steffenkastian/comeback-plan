@@ -60,6 +60,8 @@ const IC = {
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01',
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',
+  run: 'M15 6.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM13.6 8.6L11 14l3.2 2.6L13 21M11 14l-3 3.2H4.5M7.6 11.4l2.6-2.7 3.4-.1 2.4 3 2.8.6',
+  pause: 'M8.5 5v14M15.5 5v14',
   eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   eyeoff: 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2'
 };
@@ -101,7 +103,7 @@ const MUSCLES = ['Brust', 'Rücken', 'Beine', 'Po', 'Schultern', 'Bizeps', 'Triz
 const S = {
   docs: {}, ready: false,
   view: 'heute', weekOff: 0, rxF: 'alle', rxQ: '', lb: 'wo', exQ: '', exM: '',
-  active: null, rest: null, sheet: null, pick: null, pe: null,
+  active: null, run: null, rest: null, sheet: null, pick: null, pe: null,
   ob: { sweets: 4, goal: 3, persons: 1, diet: 'alles', why: '' },
   pendingRender: false, prev: null
 };
@@ -202,6 +204,14 @@ function score(ex, s) {
 }
 const vol1 = (ex, s) => (ex.t === 'w' || (ex.t === 'b' && +s.k > 0) ? (+s.k || 0) * (+s.r || 0) : 0);
 
+// Laufen: liegt wie ein Training unter wo-…, aber mit k: 'run', Strecke km und Zeit sec (ohne Pausen)
+const isRun = w => !!w && w.k === 'run';
+const paceTxt = (sec, km) => { const p = km >= 0.05 ? sec / km : 0; return p > 0 && p < 3600 ? `${mmss(Math.round(p))} /km` : '–:–'; };
+const kmhTxt = (sec, km) => (sec > 0 ? fmt(km / (sec / 3600), 1) : '–');
+const runLine = w => `${fmt(w.km, 2)} km · ${hms((+w.sec || 0) * 1000)} · ${paceTxt(+w.sec || 0, +w.km || 0)}`;
+const woLine = w => (isRun(w) ? runLine(w) : `${w.n || 0} Sätze · ${fmt(w.vol || 0, 0)} kg`);
+const runXp = (km, prs) => 100 + Math.min(300, Math.round((+km || 0) * 10)) + 50 * prs;
+
 // Programme
 const progs = () => [...D.programs, ...Object.entries(S.docs).filter(([k, v]) => k.startsWith('p-') && v && Array.isArray(v.days)).map(([, v]) => v)];
 const curProg = () => progs().find(p => p.id === cfg().prog) || D.programs[0];
@@ -221,8 +231,8 @@ let memo = null;
 function stats() {
   if (memo) return memo;
   const c = cfg(), now = new Date(), tk = ymd(now), wkNow = weekKey(now);
-  const st = { xp: 0, wo: 0, prs: 0, maxVol: 0, early: false, late: false, sfDays: 0, sfRun: 0, sfRunNow: 0, budgetWeeks: 0, craveWon: 0, shopDone: 0, mealsDone: 0, freshDone: 0, weighed: false, lost: 0, kudosGiven: 0, goalWeeks: 0, bestStreak: 0, streak: 0, weeks: {}, recent: [], wos: [], weights: [], best: {}, hist: {}, woDays: {}, trig: {}, hours: {}, days: {} };
-  const W = k => st.weeks[k] || (st.weeks[k] = { wo: 0, vol: 0, xp: 0, sf: 0, sw: 0, logged: 0, crave: 0, sets: {} });
+  const st = { xp: 0, wo: 0, prs: 0, maxVol: 0, early: false, late: false, sfDays: 0, sfRun: 0, sfRunNow: 0, budgetWeeks: 0, craveWon: 0, shopDone: 0, mealsDone: 0, freshDone: 0, weighed: false, lost: 0, kudosGiven: 0, goalWeeks: 0, bestStreak: 0, streak: 0, km: 0, runMax: 0, runFast: 0, runs: [], weeks: {}, recent: [], wos: [], weights: [], best: {}, hist: {}, woDays: {}, trig: {}, hours: {}, days: {} };
+  const W = k => st.weeks[k] || (st.weeks[k] = { wo: 0, vol: 0, xp: 0, km: 0, runs: 0, sf: 0, sw: 0, logged: 0, crave: 0, sets: {} });
 
   for (const [id, d] of Object.entries(S.docs)) if (id.startsWith('wo-') && d && d.d && Array.isArray(d.ex)) st.wos.push(d);
   st.wos.sort((a, b) => a.t0 - b.t0);
@@ -232,6 +242,13 @@ function stats() {
     st.prs += (w.prs || []).length; st.maxVol = Math.max(st.maxVol, w.vol || 0);
     const h = new Date(w.t0).getHours(); if (h >= 4 && h < 8) st.early = true; if (h >= 21) st.late = true;
     st.woDays[w.d] = (st.woDays[w.d] || 0) + 1;
+    if (isRun(w)) {
+      const km = Math.max(0, +w.km || 0), sec = Math.max(0, +w.sec || 0);
+      st.runs.push(w); st.km += km; x.km += km; x.runs++; st.runMax = Math.max(st.runMax, km);
+      if (km >= 1 && sec > 0) st.runFast = st.runFast ? Math.min(st.runFast, sec / km) : sec / km;
+      st.recent.push({ i: w.id, t: w.t1 || w.t0, k: 'run', a: 'Laufen', b: runLine(w), pr: (w.prs || []).slice(0, 3) });
+      continue;
+    }
     for (const e of w.ex) {
       const ex = exm(e.e); x.sets[ex.m] = (x.sets[ex.m] || 0) + e.sets.length;
       (st.hist[e.e] || (st.hist[e.e] = [])).push({ d: w.d, t0: w.t0, sets: e.sets, id: w.id });

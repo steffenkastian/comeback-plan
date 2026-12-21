@@ -6,7 +6,7 @@ function saveActive() {
   S.active.u = Date.now();
   const d = clone(S.active);
   S.docs.active = d;
-  queue('p:active', d, 800);
+  queue('active', d, 800);
 }
 
 function mkEx(e, n, rr, rest) {
@@ -26,6 +26,7 @@ function mkEx(e, n, rr, rest) {
 function startWorkout(di, pid) {
   if (!guard()) return;
   if (S.active) { toast('Es läuft schon ein Training.'); go('training'); return; }
+  if (S.run) { toast('Du bist gerade beim Laufen – beende den Lauf zuerst.'); go('laufen'); return; }
   const p = (pid && progs().find(x => x.id === pid)) || curProg(), day = di == null ? null : p.days[di];
   S.active = { t0: Date.now(), name: day ? day.n : 'Freies Training', prog: day ? p.id : null, day: day ? di : null, ex: day ? day.ex.map(([e, n, rr, rest]) => mkEx(e, n, rr, rest)) : [] };
   saveActive(); ensureAudio(); closeSheet(); go('training'); render(); scrollTo(0, 0);
@@ -75,6 +76,7 @@ function finishWorkout() {
 
 function summarySheet(id) {
   const w = S.docs[id]; if (!w) return '';
+  if (isRun(w)) return runSummary(id);
   const st = stats(), lv = st.level, base = xpFor(lv), nxt = xpFor(lv + 1);
   return `<div class="sheet-head"><h2>Stark – Training geschafft!</h2>${closeBtn()}</div>
   <div class="kv"><div><span class="num">${Math.max(1, Math.round((w.t1 - w.t0) / 6e4))}</span>Minuten</div><div><span class="num">${w.n}</span>Sätze</div><div><span class="num">${fmt(w.vol, 0)}</span>kg bewegt</div><div><span class="num">+${w.xp}</span>XP</div></div>
@@ -85,6 +87,7 @@ function summarySheet(id) {
 }
 function shareText(w) {
   if (!w) return '';
+  if (isRun(w)) return `Gelaufen: ${fmt(w.km, 2)} km in ${hms((+w.sec || 0) * 1000)} (${paceTxt(+w.sec || 0, +w.km || 0)}).${w.prs?.length ? ' Neuer Rekord: ' + w.prs.join(', ') + '.' : ''} Level ${stats().level}. Wer läuft mit?`;
   const min = Math.max(1, Math.round((w.t1 - w.t0) / 6e4));
   return `Training erledigt: ${w.name} – ${w.n} Sätze, ${fmt(w.vol, 0)} kg bewegt in ${min} ${min === 1 ? 'Minute' : 'Minuten'}.${w.prs?.length ? ' Neue Rekorde: ' + w.prs.join(', ') + '.' : ''} Level ${stats().level}. Wer ist als Nächstes dran?`;
 }
@@ -121,14 +124,14 @@ function tickRest() {
 function hideRest() { clearInterval(restInt); restInt = null; $('#restbar')?.remove(); }
 
 // Ansichten
-V.training = () => (S.active ? workoutView() : trainingHome());
+V.training = () => (S.run ? runView() : S.active ? workoutView() : trainingHome());
 
 function trainingHome() {
   const c = cfg(), st = stats(), p = curProg(), di = nextDayIdx(p), day = p.days[di] || p.days[0], ws = st.weeks[weekKey(new Date())] || {};
   const exRows = day.ex.map(([e, n, rr]) => { const ex = exm(e); return `<li><span>${esc(ex.n)}</span><span class="mut">${n} × ${esc(rrTxt(rr, ex))}</span></li>`; }).join('');
   const others = p.days.map((x, i) => (i === di ? '' : `<button class="btn ghost" data-act="wo-start" data-d="${i}">${esc(x.n)}</button>`)).join('');
-  return `<section class="band"><div class="wrap stack" style="gap:18px">
-    <div class="row"><h1>Training</h1><span class="sp"></span><button class="btn ghost" data-act="prog-pick">${ic('list')} ${esc(p.n)}</button></div>
+  return `<section class="band"><div class="wrap stack" style="gap:18px">${trainNav('training')}
+    <div class="row"><h1>Krafttraining</h1><span class="sp"></span><button class="btn ghost" data-act="prog-pick">${ic('list')} ${esc(p.n)}</button></div>
     <div class="grid" style="align-items:start">
       <div class="stack"><span class="mut">Als Nächstes</span><h2 style="font-size:clamp(32px,5vw,48px)">${esc(day.n)}</h2>
         <ul class="exlist">${exRows}</ul>
@@ -153,7 +156,12 @@ function trainingHome() {
 function historyHtml() {
   const wos = stats().wos.slice(-12).reverse();
   if (!wos.length) return '<div class="empty"><b>Noch kein Training geloggt.</b><p class="mut">Starte oben dein erstes. Jeder Satz zählt – auch der leichte.</p></div>';
-  return `<div>${wos.map(w => { const d = parseYmd(w.d), pr = w.prs?.length || 0; return `<button class="hist" data-act="wo-view" data-id="${esc(w.id)}"><span class="dt"><b>${d.getDate()}</b><span class="mut small">${MON[d.getMonth()]}</span></span><span style="flex:1"><b>${esc(w.name)}</b><br><span class="mut small">${w.n} Sätze · ${fmt(w.vol, 0)} kg · ${Math.max(1, Math.round((w.t1 - w.t0) / 6e4))} Min.${pr ? ` · ${pr} Rekord${pr > 1 ? 'e' : ''}` : ''}</span></span>${pr ? ic('star') : ''}</button>`; }).join('')}</div>`;
+  return `<div>${wos.map(histRow).join('')}</div>`;
+}
+function histRow(w) {
+  const d = parseYmd(w.d), pr = w.prs?.length || 0, run = isRun(w);
+  const sub = run ? runLine(w) : `${w.n} Sätze · ${fmt(w.vol, 0)} kg · ${Math.max(1, Math.round((w.t1 - w.t0) / 6e4))} Min.`;
+  return `<button class="hist" data-act="wo-view" data-id="${esc(w.id)}"><span class="dt"><b>${d.getDate()}</b><span class="mut small">${MON[d.getMonth()]}</span></span><span style="flex:1"><b>${esc(run ? 'Laufen' : w.name)}</b><br><span class="mut small">${sub}${pr ? ` · ${pr} Rekord${pr > 1 ? 'e' : ''}` : ''}</span></span>${pr ? ic('star') : run ? ic('run') : ''}</button>`;
 }
 function recordsHtml() {
   const st = stats(), ids = Object.keys(st.best).sort((a, b) => st.hist[b].at(-1).t0 - st.hist[a].at(-1).t0).slice(0, 10);
@@ -235,6 +243,7 @@ function exInfo(e) {
 
 function woSheet(id) {
   const w = S.docs[id]; if (!w) return `<div class="sheet-head"><h2>Nicht gefunden</h2>${closeBtn()}</div>`;
+  if (isRun(w)) return runSheet(id);
   const d = parseYmd(w.d);
   return `<div class="sheet-head"><h2>${esc(w.name)}</h2>${closeBtn()}</div><p class="mut">${WDL[dow(d)]}, ${dshort(d)} · ${Math.max(1, Math.round((w.t1 - w.t0) / 6e4))} Min. · ${w.n} Sätze · ${fmt(w.vol, 0)} kg · +${w.xp} XP</p>
   ${w.prs?.length ? `<p class="note">${ic('star', 'sm')} Rekorde: ${w.prs.map(esc).join(', ')}</p>` : ''}

@@ -2,8 +2,8 @@
 // Darstellung, Aktionen, Start
 
 const VIEWS = [['heute', 'Heute', 'home'], ['essen', 'Essen', 'bowl'], ['training', 'Training', 'dumbbell'], ['crew', 'Crew', 'users'], ['ich', 'Ich', 'user']];
-const PARENT = { einkauf: 'essen', rezepte: 'essen' };
-const VALID = ['heute', 'essen', 'einkauf', 'rezepte', 'training', 'crew', 'ich'];
+const PARENT = { einkauf: 'essen', rezepte: 'essen', laufen: 'training' };
+const VALID = ['heute', 'essen', 'einkauf', 'rezepte', 'training', 'laufen', 'crew', 'ich'];
 const viewFromHash = () => { const h = location.hash.slice(1); return VALID.includes(h) ? h : null; };
 
 function render() {
@@ -198,7 +198,17 @@ const ACT = {
   'pe-del': () => { const id = S.pe.id; if (!guard()) return; del('p-' + id); if (cfg().prog === id) setCfg({ prog: 'gk3' }); closeSheet(); toast('Plan gelöscht.'); },
   'wo-view': d => { S.confirmDel = null; openSheet(() => woSheet(d.id)); },
   'wo-del': d => { S.confirmDel = d.id; renderSheet(); },
-  'wo-del-yes': d => { if (!guard()) return; closeSheet(); del(d.id); toast('Training gelöscht.'); },
+  'wo-del-yes': d => { if (!guard()) return; const run = isRun(S.docs[d.id]); closeSheet(); del(d.id); toast(run ? 'Lauf gelöscht.' : 'Training gelöscht.'); },
+  'run-start': () => startRun(),
+  'run-add': () => openSheet(() => runForm()),
+  'run-pause': () => runPause(),
+  'run-resume': () => runResume(),
+  'run-finish': () => finishRun(),
+  'run-menu': () => { S.confirmDiscard = false; openSheet(runMenu); },
+  'run-discard': () => { S.confirmDiscard = true; renderSheet(); },
+  'run-discard-yes': () => { if (!guard()) return; runHalt(); clearRun(); closeSheet(); render(); toast('Lauf verworfen.'); },
+  'run-hand-live': () => { const r = S.run; if (r) openSheet(() => runForm({ live: true, sec: runSec(r), km: r.m >= 100 ? r.m / 1000 : 0 })); },
+  'run-edit': d => { if (isRun(S.docs[d.id])) openSheet(() => runForm({ id: d.id })); },
   'wo-share': d => shareOrCopy(shareText(S.docs[d.id])),
   import: () => openSheet(() => `<div class="sheet-head"><h2>Daten importieren</h2>${closeBtn()}</div><p class="mut">Füge den Text ein, den du mit „Daten sichern“ kopiert hast. Einträge mit gleichem Datum werden überschrieben.</p><textarea id="impArea" style="min-height:220px" aria-label="Gesicherte Daten"></textarea><button class="btn blue" data-act="import-go">Importieren</button>`),
   'import-go': () => {
@@ -207,7 +217,7 @@ const ACT = {
     try { o = JSON.parse($('#impArea').value); } catch (e) { o = null; }
     const ok = o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([k, v]) => /^(settings$|crew$|shop$|fam$|w-|m-|wo-|p-|x-)/.test(k) && v && typeof v === 'object' && !Array.isArray(v)) : [];
     if (!ok.length) { toast('Darin habe ich keine gesicherten Daten gefunden.'); return; }
-    ok.forEach(([k, v], i) => { const d = { ...v, u: Date.now() }; S.docs[k] = d; queue('p:' + k, d, 300 + i * 120); });
+    ok.forEach(([k, v], i) => { const d = { ...v, u: Date.now() }; S.docs[k] = d; queue(k, d, 300 + i * 120); });
     closeSheet(); changed(); toast(`${ok.length} Einträge importiert.`);
   },
   lb: d => { S.lb = d.k; render(); },
@@ -267,7 +277,8 @@ document.addEventListener('input', e => {
     else if (d.pe === 'rr') S.pe.days[+d.d].ex[+d.x][2] = t.value.trim() || '8-12';
     return;
   }
-  if (t.id === 'rxQ') { S.rxQ = t.value; $('#rxList').innerHTML = rxList(); }
+  if (/^run(KmIn|H|M|S)$/.test(t.id)) { const v = runFormRead(), el = $('#runCalc'); if (el) el.textContent = runCalcTxt(v.km, v.sec); }
+  else if (t.id === 'rxQ') { S.rxQ = t.value; $('#rxList').innerHTML = rxList(); }
   else if (t.id === 'exQ') { S.exQ = t.value; $('#exList').innerHTML = exList(); }
   else if (t.id === 'swapQ') { const q = t.value.trim().toLowerCase(); document.querySelectorAll('#swapList button').forEach(x => { x.hidden = !!q && !x.dataset.q.includes(q); }); }
   else if (t.id === 'obSweets') { S.ob.sweets = +t.value; $('#obSv').textContent = t.value; }
@@ -305,6 +316,8 @@ document.addEventListener('submit', e => {
     setCfg({ nick: v }); closeSheet();
     const nx = e.target.dataset.next;
     if (nx === 'famname') toast('Gespeichert – die anderen sehen jetzt deinen Namen.'); else if (nx === 'fam') shareFam(); else shareCrew();
+  } else if (f === 'run') {
+    submitRun(e.target);
   } else if (f === 'crew-paste') {
     const raw = $('#crewIn').value; closeSheet(); importLink(raw);
   } else if (f === 'custom-ex') {
@@ -321,9 +334,10 @@ addEventListener('hashchange', () => {
   if (isLink(location.hash)) { if (S.ready) importLink(location.hash); else S.incoming = location.hash; return; }
   const v = viewFromHash(); if (v && v !== S.view) { S.view = v; closeSheet(); render(); scrollTo(0, 0); } });
 
-// Laufende Uhren: Trainingsdauer und Heißhunger-Countdown
+// Laufende Uhren: Trainingsdauer, Lauf und Heißhunger-Countdown
 setInterval(() => {
   if (S.active) { const el = $('#woTime'); if (el) el.textContent = hms(Date.now() - S.active.t0); }
+  if (S.run) runPaint();
   if (S.sosEnd) {
     const el = $('#sosT'), arc = $('#sosArc'); if (!el) return;
     const left = Math.max(0, S.sosEnd - Date.now());
@@ -338,7 +352,16 @@ function banner(t) { const b = $('#banner'); b.textContent = t; b.hidden = !t; }
 function localMode() {
   let ok = true;
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(LS)) S.docs[k.slice(LS.length)] = JSON.parse(localStorage.getItem(k)); } } catch (e) { ok = false; }
+  // Früher landeten importierte Daten und das laufende Training versehentlich unter "p:…": einmalig umziehen.
+  // Das alte "p:active" wurde nie gelesen und nach dem Training nicht gelöscht – es wird verworfen.
+  for (const k of Object.keys(S.docs)) if (k.startsWith('p:')) {
+    const id = k.slice(2), v = S.docs[k];
+    delete S.docs[k];
+    try { localStorage.removeItem(LS + k); } catch (e) { /* egal */ }
+    if (id !== 'active' && /^(settings$|crew$|shop$|fam$|w-|m-|wo-|p-|x-)/.test(id) && v && typeof v === 'object' && (!S.docs[id] || (+S.docs[id].u || 0) < (+v.u || 0))) { S.docs[id] = v; queue(id, v, 50); }
+  }
   if (S.docs.active) S.active = clone(S.docs.active);
+  runRestore();
   S.ready = true;
   banner(ok ? '' : 'Dieser Browser erlaubt gerade keinen Speicher (z. B. im privaten Modus). Einträge gehen beim Schließen verloren.');
   memo = null; // Statistik aus der Zeit vor dem Laden verwerfen, sonst gelten alte Abzeichen als neu
@@ -356,6 +379,6 @@ function boot() {
 }
 // Beim Schließen oder Wechseln der App alles sofort sichern
 addEventListener('pagehide', () => { flushAll(); syncHide(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { flushAll(); syncHide(); } else syncKick(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { runHidden(); flushAll(); syncHide(); } else { runVisible(); syncKick(); } });
 addEventListener('online', syncKick);
 boot();
